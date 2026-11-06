@@ -3206,6 +3206,14 @@ function histRefresh() {
     rerender(); if (key) { const n = $(key); if (n) n.focus(); }
   }, 900);
 }
+// leaving a red (invalid) score box puts the saved score back, so the screen always matches what's saved
+document.addEventListener('focusout', e => {
+  const t = e.target; if (!t.matches || !t.matches('input.score.bad, input.hscore.bad')) return;
+  const al = album(); if (!al) return;
+  const v = t.matches('.hscore') ? (al.history?.[vis()[0].id] || []).find(x => x.id === t.dataset.lid)?.scores?.[t.dataset.tid] : al.scores?.[t.dataset.pid]?.[t.dataset.tid];
+  t.value = fmtStored(v); t.classList.remove('bad');
+  toast(`Not a score (0–10, 10*, 10** or x), so it stays ${t.value || 'empty'}`);
+});
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.matches('input.score')) {
