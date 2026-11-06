@@ -2958,7 +2958,9 @@ const ACT = {
   },
   slDup: () => {
     const copy = JSON.parse(JSON.stringify(slot())); copy.id = uid(); copy.name += ' (copy)';
-    S.slots.push(copy); go({ slot: copy.id, band: S.cur.band, album: S.cur.album }); save(); closeModal(); renderAll();
+    // new album ids: covers are stored by album id, so shared ids would mix the two slots' covers
+    const ren = {}; copy.bands.forEach(b => { b.albums.forEach(a => { ren[a.id] = a.id = uid(); }); if (b.hiddenAlbums) b.hiddenAlbums = b.hiddenAlbums.map(id => ren[id] || id); });
+    S.slots.push(copy); go({ slot: copy.id, band: S.cur.band, album: ren[S.cur.album] ?? null }); save(); closeModal(); renderAll();
   },
   slDel: () => {
     if (S.slots.length < 2) return; const sl = slot();
