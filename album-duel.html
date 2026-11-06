@@ -665,6 +665,17 @@ function save() {
 const slot = () => S.slots.find(s => s.id === S.cur.slot) || S.slots[0];
 const band = () => slot().bands.find(b => b.id === S.cur.band);
 const album = () => { const b = band(); return b && b.albums.find(a => a.id === S.cur.album); };
+// The one place that moves you around the app (S.cur). Leaves All artists unless `page` is given; picking a band
+// opens its band page unless `album` is given too. firstSpot(sl) = a slot's first band and that band's first album.
+function go(to) {
+  const c = S.cur;
+  if ('slot' in to) c.slot = to.slot;
+  if ('band' in to) { c.band = to.band; c.album = to.album ?? null; } else if ('album' in to) c.album = to.album;
+  if (to.tab) c.tab = to.tab;
+  if (to.bandTab) c.bandTab = to.bandTab;
+  if (to.page) c.page = to.page; else delete c.page;
+}
+const firstSpot = sl => { const b = sl?.bands[0]; return { band: b?.id || null, album: b ? sortedAlbums(b)[0]?.id || null : null }; };
 const person = id => slot().people.find(p => p.id === id);
 const sortedAlbums = b => [...b.albums].sort((x, y) => (x.year || 9999) - (y.year || 9999));
 const REL_TYPES = [['album', 'Album', 'Albums'], ['ep', 'EP', 'EPs'], ['comp', 'Compilation', 'Compilations']];
@@ -1626,6 +1637,7 @@ function bindDrag() {
     li.addEventListener('dragstart', e => { dragTid = li.dataset.tid; dragPid = li.parentElement.dataset.pid; e.dataTransfer.effectAllowed = 'move'; });
     li.addEventListener('dragover', e => { if (li.parentElement.dataset.pid !== dragPid) return; e.preventDefault(); li.classList.add('over'); });
     li.addEventListener('dragleave', () => li.classList.remove('over'));
+    li.addEventListener('dragend', () => { dragTid = dragPid = null; $$('.rank-list li.over').forEach(x => x.classList.remove('over')); });
     li.addEventListener('drop', e => {
       e.preventDefault(); li.classList.remove('over');
       if (!dragTid || li.parentElement.dataset.pid !== dragPid || li.dataset.tid === dragTid) return;
@@ -2457,10 +2469,13 @@ async function copyText(t) {
 }
 
 // ---------- screenshots ----------
+let snapBusy = false; // one image at a time: a second one would switch WIDE off while the first is still drawing
 async function capture(id = 'snapArea') {
   if (!window.html2canvas) { toast('Image export needs an internet connection to load its helper.'); return null; }
+  if (snapBusy) { toast('Still making the last image, one moment'); return null; }
+  snapBusy = true;
   const narrow = PHONE(); if (narrow) { WIDE = true; rerender(); } // phone charts are drawn narrower: redraw them full width for the image
-  try { return await captureEl(id); } finally { if (narrow) { WIDE = false; rerender(); } }
+  try { return await captureEl(id); } finally { if (narrow) { WIDE = false; rerender(); } snapBusy = false; }
 }
 async function captureEl(id) {
   const el = document.getElementById(id); if (!el) return null;
@@ -2508,7 +2523,7 @@ async function snapCopy(el) {
 
 // ---------- modals ----------
 function modal(html, wide) { const m = $('#modal'); m.innerHTML = `<div class="mbox ${wide ? 'wide' : ''}"><button class="x" data-act="closeModal" title="Close">×</button>${html}</div>`; m.classList.remove('hidden'); const f = m.querySelector('input,textarea'); if (f) f.focus(); return m; }
-function closeModal() { $('#modal').classList.add('hidden'); $('#modal').innerHTML = ''; }
+function closeModal() { $('#modal').classList.add('hidden'); $('#modal').innerHTML = ''; pendingMe = pendingShare = null; } // a closed dialog's half-done share is dropped
 function findOrMakeBand(name) {
   const sl = slot(); name = name.trim() || 'Unknown artist';
   let b = sl.bands.find(x => norm(x.name) === norm(name));
@@ -2570,7 +2585,7 @@ async function showPreview(r) {
         tracks: songs.map(s => ({ id: uid(), title: s.trackName, short: '', ms: s.trackTimeMillis || 0 })), scores: {}, ranks: {}, best: {} };
       $('#pv_add').textContent = 'Adding…';
       al.cover = await coverFromItunes(r.artworkUrl100);
-      b.albums.push(al); S.cur.band = b.id; S.cur.album = al.id; S.cur.tab = 'ratings';
+      b.albums.push(al); go({ band: b.id, album: al.id, tab: 'ratings' });
       save(); closeModal(); renderAll(); toast('Album added');
     };
   } catch (e) { box.innerHTML = `<p style="color:var(--bad)">Couldn't load the tracklist. Check your connection, or use “Type it in”.</p>`; }
@@ -2670,7 +2685,7 @@ function pasteModal() {
 // ---------- actions ----------
 const ACT = {
   closeModal,
-  openArtists: () => { S.cur.page = 'artists'; document.body.classList.remove('drawer'); save(); renderAll(); window.scrollTo(0, 0); },
+  openArtists: () => { go({ page: 'artists' }); document.body.classList.remove('drawer'); save(); renderAll(); window.scrollTo(0, 0); },
   artSort: el => { S.ui.artSort = el.dataset.s; save(); rerender(); },
   songOff: el => { const al = album(), id = el.dataset.tid, s = new Set(al.off || []); s.has(id) ? s.delete(id) : s.add(id); al.off = [...s]; save(); renderAll(); },
   keepOff: () => { S.ui.keepOff = !S.ui.keepOff; save(); renderAll(); },
@@ -2679,8 +2694,8 @@ const ACT = {
   artAlbAll: () => { S.ui.artAlbAll = !S.ui.artAlbAll; save(); rerender(); },
   vTab: el => { S.cur.vb = el.dataset.id || null; S.cur.vpick = false; renderAll(); window.scrollTo(0, 0); },
   vPick: () => { S.cur.vpick = !S.cur.vpick; renderAll(); },
-  openBand: el => { if (VIEWER) { S.cur.vb = el.dataset.id; renderAll(); window.scrollTo(0, 0); return; } if (el.dataset.slot) S.cur.slot = el.dataset.slot; S.cur.band = el.dataset.id; S.cur.album = null; delete S.cur.page; (S.ui.openBands = S.ui.openBands || {})[el.dataset.id] = true; document.body.classList.remove('drawer'); save(); renderAll(); window.scrollTo(0, 0); },
-  openAlbum: el => { if (VIEWER) { S.cur.vb = el.dataset.band; renderAll(); document.getElementById('al-' + el.dataset.id)?.scrollIntoView(); return; } if (el.dataset.slot) S.cur.slot = el.dataset.slot; S.cur.band = el.dataset.band; S.cur.album = el.dataset.id; delete S.cur.page; document.body.classList.remove('drawer'); save(); renderAll(); window.scrollTo(0, 0); },
+  openBand: el => { if (VIEWER) { S.cur.vb = el.dataset.id; renderAll(); window.scrollTo(0, 0); return; } go({ ...(el.dataset.slot && { slot: el.dataset.slot }), band: el.dataset.id }); (S.ui.openBands = S.ui.openBands || {})[el.dataset.id] = true; document.body.classList.remove('drawer'); save(); renderAll(); window.scrollTo(0, 0); },
+  openAlbum: el => { if (VIEWER) { S.cur.vb = el.dataset.band; renderAll(); document.getElementById('al-' + el.dataset.id)?.scrollIntoView(); return; } go({ ...(el.dataset.slot && { slot: el.dataset.slot }), band: el.dataset.band, album: el.dataset.id }); document.body.classList.remove('drawer'); save(); renderAll(); window.scrollTo(0, 0); },
   drawer: () => { document.body.classList.toggle('drawer'); },
   toggleBand: el => {
     const id = el.dataset.id, open = S.ui.openBands = S.ui.openBands || {}, now = id in open ? open[id] : id === S.cur.band;
@@ -2754,6 +2769,7 @@ const ACT = {
     const al = album(), p = vis()[0];
     al.history = al.history || {}; (al.history[p.id] = al.history[p.id] || []).push({ id: uid(), date: $('#hs_date').value || todayStr(), scores: { ...(al.scores?.[p.id] || {}) } });
     al.listenDate = al.listenDate || {}; al.listenDate[p.id] = todayStr();
+    (al.listen = al.listen || {})[p.id] = 're'; // the listen now in Ratings is a re-listen
     save(); closeModal(); renderAll(); toast('Saved. Change your scores as you listen again');
   },
   hAdd: () => {
@@ -2867,20 +2883,20 @@ const ACT = {
     const tracks = parseTrackLines($('#mn_tracks').value); if (!tracks.length) return toast('Add at least one track');
     const b = findOrMakeBand($('#mn_band').value);
     const al = { id: uid(), title, nick: $('#mn_nick').value.trim(), year: +$('#mn_year').value || '', type: $('#mn_type').value, cover: '', tracks, scores: {}, ranks: {}, best: {} };
-    b.albums.push(al); S.cur.band = b.id; S.cur.album = al.id; S.cur.tab = 'ratings'; save(); closeModal(); renderAll();
+    b.albums.push(al); go({ band: b.id, album: al.id, tab: 'ratings' }); save(); closeModal(); renderAll();
   },
   editAlbum: editAlbumModal,
   eaSave: () => {
     const al = album(), b = band(), nb = slot().bands.find(x => x.id === $('#ea_band').value);
     const tracks = parseTrackLines($('#ea_tracks').value, al.tracks); if (!tracks.length) return toast('An album needs at least one track');
     al.title = $('#ea_title').value.trim() || al.title; al.nick = $('#ea_nick').value.trim(); al.year = +$('#ea_year').value || ''; al.type = $('#ea_type').value; al.tracks = tracks;
-    if (nb && nb !== b) { b.albums = b.albums.filter(a => a !== al); nb.albums.push(al); S.cur.band = nb.id; }
+    if (nb && nb !== b) { b.albums = b.albums.filter(a => a !== al); nb.albums.push(al); go({ band: nb.id, album: al.id }); }
     save(); closeModal(); renderAll();
   },
   eaDelete: () => {
     const al = album(), b = band();
     if (!confirm(`Delete “${al.title}” and all its scores? This can't be undone (unless you have a backup).`)) return;
-    b.albums = b.albums.filter(a => a !== al); S.cur.album = null; save(); closeModal(); renderAll();
+    b.albums = b.albums.filter(a => a !== al); go({ album: null }); save(); closeModal(); renderAll();
   },
   coverUpload: () => $('#coverIn').click(),
   coverLink: async () => {
@@ -2906,7 +2922,7 @@ const ACT = {
   ebSave: () => { band().name = $('#eb_name').value.trim() || band().name; save(); closeModal(); renderAll(); },
   ebDelete: () => {
     const b = band(); if (!confirm(`Delete ${b.name}, its ${b.albums.length} album(s) and all scores?`)) return;
-    slot().bands = slot().bands.filter(x => x !== b); S.cur.band = slot().bands[0]?.id || null; S.cur.album = null; save(); closeModal(); renderAll();
+    slot().bands = slot().bands.filter(x => x !== b); go({ band: slot().bands[0]?.id || null }); save(); closeModal(); renderAll();
   },
   people: peopleModal,
   ppDel: el => { if ($$('#pp_list .pp').length < 2) return toast('A slot needs at least one person'); el.closest('.pp').remove(); },
@@ -2923,17 +2939,17 @@ const ACT = {
     const cols = PEOPLE_COLS;
     const sl = { id: uid(), name: $('#sl_new').value.trim() || 'New slot', people: names.map((n, i) => ({ id: 'p_' + uid(), name: n, color: cols[i % cols.length] })), bands: [] };
     sl.cmp = sl.people.slice(0, 2).map(p => p.id); sl.me = sl.people[0].id; // first name listed = you
-    S.slots.push(sl); S.cur = { slot: sl.id, band: null, album: null, tab: 'ratings', bandTab: 'overview' }; save(); closeModal(); renderAll();
+    S.slots.push(sl); go({ slot: sl.id, band: null, tab: 'ratings', bandTab: 'overview' }); save(); closeModal(); renderAll();
   },
   slDup: () => {
     const copy = JSON.parse(JSON.stringify(slot())); copy.id = uid(); copy.name += ' (copy)';
-    S.slots.push(copy); S.cur.slot = copy.id; save(); closeModal(); renderAll();
+    S.slots.push(copy); go({ slot: copy.id, band: S.cur.band, album: S.cur.album }); save(); closeModal(); renderAll();
   },
   slDel: () => {
     if (S.slots.length < 2) return; const sl = slot();
     if (!confirm(`Delete the slot “${sl.name}” and everything in it?`)) return;
     S.slots = S.slots.filter(s => s !== sl); const n = S.slots[0];
-    S.cur = { slot: n.id, band: n.bands[0]?.id || null, album: n.bands[0]?.albums[0]?.id || null, tab: 'ratings', bandTab: 'overview' }; save(); closeModal(); renderAll();
+    go({ slot: n.id, ...firstSpot(n), tab: 'ratings', bandTab: 'overview' }); save(); closeModal(); renderAll();
   },
   exportJson: () => {
     const blob = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }), a = document.createElement('a');
@@ -2956,17 +2972,17 @@ const ACT = {
     const name = $('#wl_name').value.trim(); if (!name) return toast('Type your name first');
     const p = { id: 'p_' + uid(), name, color: PEOPLE_COLS[0] };
     const sl = { id: uid(), name: 'My ratings', people: [p], cmp: [p.id], bands: [], me: p.id };
-    S.slots.push(sl); S.cur = { slot: sl.id, band: null, album: null, tab: 'ratings', bandTab: 'overview' }; save(); renderAll();
+    S.slots.push(sl); go({ slot: sl.id, band: null, tab: 'ratings', bandTab: 'overview' }); save(); renderAll();
   },
   shareSlot: () => ensureMe(sl => shareOut(sl, sl.bands, sl.name)),
   shareBand: () => ensureMe(sl => { const b = band(); shareOut(sl, [b], b.name); }),
-  meGo: () => { const v = $$('#me_pick input').find(i => i.checked)?.value; if (!v) return toast('Pick one'); slot().me = v; save(); closeModal(); const then = pendingMe; pendingMe = null; then && then(slot()); },
+  meGo: () => { const v = $$('#me_pick input').find(i => i.checked)?.value; if (!v) return toast('Pick one'); slot().me = v; save(); const then = pendingMe; closeModal(); then && then(slot()); },
   isGo: () => {
     const v = $$('#is_me input').find(i => i.checked)?.value;
-    const ss = pendingShare; pendingShare = null; if (!ss) return;
+    const ss = pendingShare; if (!ss) return closeModal();
     if (v) ss.me = v; else delete ss.me;
-    S.slots.push(ss); const b = ss.bands[0];
-    S.cur = { slot: ss.id, band: b?.id || null, album: b ? sortedAlbums(b)[0]?.id || null : null, tab: 'ratings', bandTab: 'overview' };
+    S.slots.push(ss);
+    go({ slot: ss.id, ...firstSpot(ss), tab: 'ratings', bandTab: 'overview' });
     save(); closeModal(); renderAll(); toast(`Added “${ss.name}”`);
   },
 };
@@ -3122,7 +3138,7 @@ function importShare(d) {
   const ss = d.slot, ds = S.slots.find(s => s.id === ss.id);
   if (ds) {
     const n = mergeSlot(ds, ss);
-    S.cur.slot = ds.id; S.cur.band = ss.bands[0]?.id || S.cur.band; S.cur.album = null;
+    go({ slot: ds.id, band: ss.bands[0]?.id || S.cur.band });
     save(); renderAll();
     return toast(`Updated “${ds.name}”${n ? `: ${n} new album${n > 1 ? 's' : ''}` : ''}. Your own scores were kept.`);
   }
@@ -3188,7 +3204,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'slotSel') {
-    S.cur.slot = t.value; const sl = slot(); S.cur.band = sl.bands[0]?.id || null; S.cur.album = sl.bands[0] ? sortedAlbums(sl.bands[0])[0]?.id || null : null; save(); renderAll();
+    go({ slot: t.value, ...firstSpot(S.slots.find(s => s.id === t.value)), page: S.cur.page }); save(); // stays on All artists if it was open renderAll();
   } else if (t.id === 'viewMode' || t.id === 'viewN') {
     const sl = slot(); sl.view = sl.view || {};
     if (t.id === 'viewMode') sl.view.mode = t.value; else sl.view.n = Math.max(1, +t.value || 1);
@@ -3226,7 +3242,8 @@ document.addEventListener('change', async e => {
 
 // ---------- boot ----------
 S = load();
-if (S.slots.length && !S.slots.some(s => s.id === S.cur.slot)) S.cur.slot = S.slots[0].id;
+if (S.slots.length && !S.slots.some(s => s.id === S.cur.slot)) go({ slot: S.slots[0].id, ...firstSpot(S.slots[0]), page: S.cur.page });
+else if (S.slots.length && S.cur.band && !band()) go({ ...firstSpot(slot()), page: S.cur.page }); // band deleted elsewhere
 if (EMB && EMB.blank) document.body.classList.add('hosted');
 renderAll();
 hydrateCovers().then(autoFetchAll);

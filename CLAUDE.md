@@ -82,6 +82,10 @@ front-end dev. Keep explanations plain, avoid wasting tokens, test changes in th
 - Long names are cut with `pn(p, n)` in tight headers/labels (full name in a tooltip).
 
 ## Gotchas
+- Move around only with `go({slot, band, album, tab, bandTab, page})`: it leaves All artists unless `page` is given and
+  clears the album when only a band is given; `firstSpot(sl)` = a slot's first band/album. Only temporary swaps
+  (`withSlot`, export rendering, the read-only viewer) write `S.cur` directly.
+- `closeModal()` also drops `pendingMe`/`pendingShare`, so read them before closing. `capture()` runs one image at a time (`snapBusy`).
 - Screenshots use html2canvas on a cloned 1400px-wide page: SVG sizes are pinned in `onclone`, Android font
   boosting is disabled (`max-height` trick), fonts awaited; pseudo-elements leak from the live page, so use real spans.
 - `[hidden]` needs `display:none!important` because some containers set `display:flex`.
