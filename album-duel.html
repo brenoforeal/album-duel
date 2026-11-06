@@ -652,22 +652,26 @@ async function hydrateCovers() { // put stored covers back onto albums after loa
   save(); // moves any covers still inline (older saves) into IndexedDB and slims down localStorage
 }
 
-let saveT;
+let saveT = null;
+function writeLS() {
+  // a cover goes into localStorage only while IndexedDB doesn't hold it (unavailable, or a write failed)
+  const put = dropAll => localStorage.setItem(LS_KEY, JSON.stringify(S, function (k, v) {
+    return k === 'cover' && typeof v === 'string' && v.startsWith('data:') && (dropAll || coverDB.written.get(this.id) === v.length) ? undefined : v; }));
+  try { put(false); }
+  catch (e) { // too big with those covers: save everything else without them, scores matter more
+    try { put(true); toast('Some covers could not be stored and will be gone after a reload. Your scores are saved.'); }
+    catch (e2) { toast('Browser storage is full or blocked. Use "Back up" to keep a file.'); }
+  }
+}
 function save() {
   if (VIEWER) return; // the exported page is a snapshot; toggles only change what's shown
   clearTimeout(saveT);
-  saveT = setTimeout(async () => {
-    await syncCovers();
-    // a cover goes into localStorage only while IndexedDB doesn't hold it (unavailable, or a write failed)
-    const put = dropAll => localStorage.setItem(LS_KEY, JSON.stringify(S, function (k, v) {
-      return k === 'cover' && typeof v === 'string' && v.startsWith('data:') && (dropAll || coverDB.written.get(this.id) === v.length) ? undefined : v; }));
-    try { put(false); }
-    catch (e) { // too big with those covers: save everything else without them, scores matter more
-      try { put(true); toast('Some covers could not be stored and will be gone after a reload. Your scores are saved.'); }
-      catch (e2) { toast('Browser storage is full or blocked. Use "Back up" to keep a file.'); }
-    }
-  }, 200);
+  saveT = setTimeout(async () => { saveT = null; await syncCovers(); writeLS(); }, 200);
 }
+// closing or leaving the tab inside that 200 ms wait: write right away (new covers stay inline until IndexedDB has them)
+const flushSave = () => { if (VIEWER || !saveT) return; clearTimeout(saveT); saveT = null; writeLS(); syncCovers().then(() => { if (!saveT) writeLS(); }); };
+addEventListener('pagehide', flushSave);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
 
 // ---------- getters ----------
 const slot = () => S.slots.find(s => s.id === S.cur.slot) || S.slots[0];
@@ -1014,7 +1018,8 @@ async function autoFetchAll() {
       if (!pick) { al.autofetch = false; continue; }
       const { songs } = await itLookup(pick.collectionId);
       applyItunes(al, pick, songs, false);
-      al.cover = await coverFromItunes(pick.artworkUrl100);
+      const cover = await coverFromItunes(pick.artworkUrl100);
+      if (!al.cover) al.cover = cover; // a cover you uploaded while this was loading wins
       al.autofetch = false; save(); renderAll(true);
     } catch (e) { /* offline – try again next time */ }
   }
@@ -1497,6 +1502,8 @@ function listensOf(al, pid) { // past listens, oldest first, then the current on
   const past = [...(al.history?.[pid] || [])].sort((x, y) => (x.date || '').localeCompare(y.date || ''));
   return past.concat([{ id: 'now', now: true, date: al.listenDate?.[pid] || '', scores: al.scores?.[pid] || {} }]);
 }
+// no past listens left: the listen in Ratings is a first listen again
+const dropReTag = (al, pid) => { if (al.listen?.[pid] === 're') delete al.listen[pid]; };
 const lv = (L, t) => scoreNum(L.scores?.[t.id]), lvStars = (L, t) => starLevel(L.scores?.[t.id]);
 // a typed score -> what gets stored: number 0-10, '10*' / '10**', 'x', '' (clear) or undefined (invalid)
 const parseScoreText = raw => { raw = String(raw).trim().replace(',', '.'); if (raw === '') return ''; if (/^x$/i.test(raw)) return 'x'; if (starLevel(raw)) return raw;
@@ -2798,13 +2805,13 @@ const ACT = {
   hDel: el => {
     const al = album(), p = vis()[0], list = al.history?.[p.id] || [], L = list.find(x => x.id === el.dataset.lid); if (!L) return;
     if (!confirm(`Delete the listen from ${fmtDate(L.date) || 'that date'}? This can't be undone.`)) return;
-    al.history[p.id] = list.filter(x => x !== L); if (!al.history[p.id].length) delete al.history[p.id];
+    al.history[p.id] = list.filter(x => x !== L); if (!al.history[p.id].length) { delete al.history[p.id]; dropReTag(al, p.id); }
     save(); rerender();
   },
   hClear: () => {
     const al = album(), p = vis()[0];
-    if (!confirm(`Delete all of ${p.name}'s past listens of ${al.title}? The current scores stay.`)) return;
-    if (al.history) delete al.history[p.id]; if (al.listenDate) delete al.listenDate[p.id];
+    if (!confirm(`Delete all of ${p.name}'s past listens of ${al.title}? The current scores stay${al.listen?.[p.id] === 're' ? ' and the re-listen tag is removed' : ''}.`)) return;
+    if (al.history) delete al.history[p.id]; if (al.listenDate) delete al.listenDate[p.id]; dropReTag(al, p.id);
     save(); rerender();
   },
   psApply: () => {
@@ -3208,7 +3215,7 @@ document.addEventListener('input', e => {
   } else if (t.matches('input.hscore')) {
     const al = album(), L = (al.history?.[vis()[0].id] || []).find(x => x.id === t.dataset.lid); if (!L) return;
     const v = parseScoreText(t.value);
-    if (v === undefined || v === 'x') { t.classList.add('bad'); return; }
+    if (v === undefined) { t.classList.add('bad'); return; } // 'x' (not rated) is fine here too, same as in Ratings
     if (v === '') delete L.scores[t.dataset.tid]; else L.scores[t.dataset.tid] = v;
     t.classList.remove('bad'); save(); histRefresh();
   } else if (t.matches('.best-in')) {

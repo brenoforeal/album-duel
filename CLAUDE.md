@@ -24,6 +24,9 @@ front-end dev. Keep explanations plain, avoid wasting tokens, test changes in th
   `me` asks "which one is you?" before merging; "None of these" merges add-only (nothing already there is replaced).
 - Covers: a cover is left out of localStorage only once IndexedDB holds it (`coverDB.written`); a failed write keeps it
   inline and the next save retries. If localStorage is full, `save()` stores everything else without covers.
+  `save()` waits 200 ms; `flushSave()` writes at once on pagehide / tab hidden. Auto-fetch never replaces a cover added meanwhile.
+- Re-listens: "Start a re-listen" tags the listen 're'; emptying that person's history removes a 're' tag (`dropReTag`).
+  History boxes accept `x` like Ratings.
 - Special 10s: stored as strings `'10*'` / `'10**'` (also in history listens). Always read through `scoreNum()` (via
   `scRaw`/`sc`/`lv`): 10, or 10.25 / 10.5 with `S.ui.countStars`. Star level: `starLevel(v)`, `scStars(al,pid,tid)`;
   rows carry it (`pairRows` sa/sb/st, `groupRows` sts/st, `bandRows` st). Stars break ties in `favSort`/`leastSort`,
