@@ -20,7 +20,10 @@ front-end dev. Keep explanations plain, avoid wasting tokens, test changes in th
   All per-person maps merge with `keepMine` on share.
 - A score of `'x'` = the person chose not to rate that song (`skipped()`): `sc()` reads it as no score, but `groupRows`
   still includes the track (needs everyone scored or skipped, and 2+ scores). Blank = not rated yet, so it's left out.
-- Share = JSON file of a slot/band; loading merges and never overwrites the loader's own (`me`) data.
+- Share = JSON file of a slot/band; loading merges and never overwrites the loader's own (`me`) data. A slot with no
+  `me` asks "which one is you?" before merging; "None of these" merges add-only (nothing already there is replaced).
+- Covers: a cover is left out of localStorage only once IndexedDB holds it (`coverDB.written`); a failed write keeps it
+  inline and the next save retries. If localStorage is full, `save()` stores everything else without covers.
 - Special 10s: stored as strings `'10*'` / `'10**'` (also in history listens). Always read through `scoreNum()` (via
   `scRaw`/`sc`/`lv`): 10, or 10.25 / 10.5 with `S.ui.countStars`. Star level: `starLevel(v)`, `scStars(al,pid,tid)`;
   rows carry it (`pairRows` sa/sb/st, `groupRows` sts/st, `bandRows` st). Stars break ties in `favSort`/`leastSort`,

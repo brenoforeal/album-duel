@@ -586,9 +586,12 @@ function load() {
 }
 // A shared slot/band arrives for a slot you already have: take everyone else's new albums and scores,
 // never touch your own (ds.me) scores, rankings or Best ofs. Returns how many albums were new.
+// No ds.me (you picked "None of these"): nothing already here is replaced, only missing people/albums/songs/scores are added.
 function mergeSlot(ds, ss) {
-  const me = ds.me, byId = (arr, id) => arr.find(x => x.id === id);
-  const keepMine = (dst, srcMap) => { const out = Object.assign({}, srcMap || {}); if (me) { if (dst && me in dst) out[me] = dst[me]; else delete out[me]; } return out; };
+  const me = ds.people.some(p => p.id === ds.me) ? ds.me : null, byId = (arr, id) => arr.find(x => x.id === id);
+  const keepMine = (dst, srcMap) => { if (!me) return Object.assign({}, srcMap || {}, dst || {});
+    const out = Object.assign({}, srcMap || {}); if (dst && me in dst) out[me] = dst[me]; else delete out[me]; return out; };
+  const scoredHere = (da, tid) => me ? da.scores?.[me]?.[tid] != null : Object.values(da.scores || {}).some(m => m?.[tid] != null);
   let added = 0;
   ss.people.forEach(p => { const dp = byId(ds.people, p.id); if (!dp) ds.people.push(p); else if (p.id !== me) Object.assign(dp, p); });
   ss.bands.forEach(sb => {
@@ -600,7 +603,7 @@ function mergeSlot(ds, ss) {
       if (!da) { db.albums.push(sa); added++; return; }
       Object.assign(da, { title: sa.title, nick: sa.nick, year: sa.year, type: sa.type || da.type, cover: sa.cover || da.cover });
       // tracks: keep the sender's list, but don't lose track ids that only exist here (scores hang off them)
-      const ids = new Set(sa.tracks.map(t => t.id)); da.tracks = sa.tracks.concat(da.tracks.filter(t => !ids.has(t.id) && me && da.scores?.[me]?.[t.id] != null));
+      const ids = new Set(sa.tracks.map(t => t.id)); da.tracks = sa.tracks.concat(da.tracks.filter(t => !ids.has(t.id) && scoredHere(da, t.id)));
       da.scores = keepMine(da.scores, sa.scores); da.ranks = keepMine(da.ranks, sa.ranks); da.best = keepMine(da.best, sa.best); da.notes = keepMine(da.notes, sa.notes);
       da.listen = keepMine(da.listen, sa.listen); da.history = keepMine(da.history, sa.history); da.listenDate = keepMine(da.listenDate, sa.listenDate);
       if (da.off === undefined && sa.off) da.off = sa.off; // left-out songs: an album you already set up keeps your choice
@@ -639,7 +642,7 @@ async function syncCovers() { // write new/changed covers, drop covers of delete
   try {
     await coverDB.putMany(changed); changed.forEach(([id, v]) => coverDB.written.set(id, v.length));
     await coverDB.delMany(gone); gone.forEach(id => coverDB.written.delete(id));
-  } catch (e) { coverDB.ok = false; } // fall back to keeping covers inline
+  } catch (e) { /* not written: those covers stay inline in localStorage this time, and the next save tries again */ }
 }
 async function hydrateCovers() { // put stored covers back onto albums after loading
   if (VIEWER || !(await coverDB.init())) return;
@@ -655,9 +658,14 @@ function save() {
   clearTimeout(saveT);
   saveT = setTimeout(async () => {
     await syncCovers();
-    const keepInline = !coverDB.ok;
-    try { localStorage.setItem(LS_KEY, JSON.stringify(S, (k, v) => (!keepInline && k === 'cover' && typeof v === 'string' && v.startsWith('data:')) ? undefined : v)); }
-    catch (e) { toast('Browser storage is full or blocked. Use "Back up" to keep a file.'); }
+    // a cover goes into localStorage only while IndexedDB doesn't hold it (unavailable, or a write failed)
+    const put = dropAll => localStorage.setItem(LS_KEY, JSON.stringify(S, function (k, v) {
+      return k === 'cover' && typeof v === 'string' && v.startsWith('data:') && (dropAll || coverDB.written.get(this.id) === v.length) ? undefined : v; }));
+    try { put(false); }
+    catch (e) { // too big with those covers: save everything else without them, scores matter more
+      try { put(true); toast('Some covers could not be stored and will be gone after a reload. Your scores are saved.'); }
+      catch (e2) { toast('Browser storage is full or blocked. Use "Back up" to keep a file.'); }
+    }
   }, 200);
 }
 
@@ -2979,7 +2987,9 @@ const ACT = {
   meGo: () => { const v = $$('#me_pick input').find(i => i.checked)?.value; if (!v) return toast('Pick one'); slot().me = v; save(); const then = pendingMe; closeModal(); then && then(slot()); },
   isGo: () => {
     const v = $$('#is_me input').find(i => i.checked)?.value;
-    const ss = pendingShare; if (!ss) return closeModal();
+    const ps = pendingShare; if (!ps) return closeModal();
+    if (ps.into) { if (v) ps.into.me = v; closeModal(); return mergeShare(ps.into, ps.ss); } // a slot you already have
+    const ss = ps.ss;
     if (v) ss.me = v; else delete ss.me;
     S.slots.push(ss);
     go({ slot: ss.id, ...firstSpot(ss), tab: 'ratings', bandTab: 'overview' });
@@ -3136,20 +3146,29 @@ async function shareOut(sl, bands, label) {
 }
 function importShare(d) {
   const ss = d.slot, ds = S.slots.find(s => s.id === ss.id);
+  const title = `<h2>${d.from ? esc(d.from) + ' shared' : 'Shared'} “${esc(ss.name)}”</h2>`;
+  const pick = people => { const guess = Math.max(0, people.findIndex(p => norm(p.name) !== norm(d.from)));
+    return `<div id="is_me">${people.map((p, i) => `<label class="row" style="margin:8px 0"><input type="radio" name="is_me" value="${p.id}" ${i === guess ? 'checked' : ''} style="width:auto"><b style="color:${p.color}">${esc(p.name)}</b></label>`).join('')}
+      <label class="row" style="margin:8px 0"><input type="radio" name="is_me" value="" style="width:auto"><span class="muted">None of these</span></label></div>`; };
   if (ds) {
-    const n = mergeSlot(ds, ss);
-    go({ slot: ds.id, band: ss.bands[0]?.id || S.cur.band });
-    save(); renderAll();
-    return toast(`Updated “${ds.name}”${n ? `: ${n} new album${n > 1 ? 's' : ''}` : ''}. Your own scores were kept.`);
+    if (ds.me && ds.people.some(p => p.id === ds.me)) return mergeShare(ds, ss);
+    // the slot doesn't know who you are yet: ask first, or the sender's copy would replace your scores
+    pendingShare = { ss, into: ds };
+    return modal(`${title}<p class="muted small">You already have “${esc(ds.name)}”, but it doesn't know which person is you yet. Pick yourself so your scores, rankings and past listens are kept and only the others get updated.</p>
+      ${pick(ds.people)}<p class="small muted">With “None of these”, nothing already here is replaced: only new albums, songs and scores are added.</p>
+      <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn primary" data-act="isGo">Update it</button></div>`);
   }
-  pendingShare = ss;
+  pendingShare = { ss };
   const albums = ss.bands.reduce((s, b) => s + b.albums.length, 0);
-  const guess = Math.max(0, ss.people.findIndex(p => norm(p.name) !== norm(d.from)));
-  modal(`<h2>${d.from ? esc(d.from) + ' shared' : 'Shared'} “${esc(ss.name)}”</h2>
-    <p class="muted small">${ss.bands.map(b => esc(b.name)).join(', ')} · ${albums} album${albums === 1 ? '' : 's'}. This becomes a new slot in your app. Which person is you? Your scores stay yours whenever it's shared again.</p>
-    <div id="is_me">${ss.people.map((p, i) => `<label class="row" style="margin:8px 0"><input type="radio" name="is_me" value="${p.id}" ${i === guess ? 'checked' : ''} style="width:auto"><b style="color:${p.color}">${esc(p.name)}</b></label>`).join('')}
-      <label class="row" style="margin:8px 0"><input type="radio" name="is_me" value="" style="width:auto"><span class="muted">None of these</span></label></div>
+  modal(`${title}<p class="muted small">${ss.bands.map(b => esc(b.name)).join(', ')} · ${albums} album${albums === 1 ? '' : 's'}. This becomes a new slot in your app. Which person is you? Your scores stay yours whenever it's shared again.</p>
+    ${pick(ss.people)}
     <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn primary" data-act="isGo">Add it</button></div>`);
+}
+function mergeShare(ds, ss) {
+  const n = mergeSlot(ds, ss);
+  go({ slot: ds.id, band: ss.bands[0]?.id || S.cur.band });
+  save(); renderAll();
+  toast(`Updated “${ds.name}”${n ? `: ${n} new album${n > 1 ? 's' : ''}` : ''}. ${ds.me ? 'Your own scores were kept.' : 'Nothing already here was replaced.'}`);
 }
 
 // ---------- events ----------
