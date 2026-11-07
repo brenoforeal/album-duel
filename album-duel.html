@@ -3240,7 +3240,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'slotSel') {
-    go({ slot: t.value, ...firstSpot(S.slots.find(s => s.id === t.value)), page: S.cur.page }); save(); // stays on All artists if it was open renderAll();
+    go({ slot: t.value, ...firstSpot(S.slots.find(s => s.id === t.value)), page: S.cur.page }); save(); renderAll(); // stays on All artists if it was open
   } else if (t.id === 'viewMode' || t.id === 'viewN') {
     const sl = slot(); sl.view = sl.view || {};
     if (t.id === 'viewMode') sl.view.mode = t.value; else sl.view.n = Math.max(1, +t.value || 1);
