@@ -28,7 +28,7 @@ front-end dev. Keep explanations plain, avoid wasting tokens, test changes in th
 - Re-listens: "Start a re-listen" tags the listen 're'; emptying that person's history removes a 're' tag (`dropReTag`).
   History boxes accept `x` like Ratings.
 - Special 10s: stored as strings `'10*'` / `'10**'` (also in history listens). Always read through `scoreNum()` (via
-  `scRaw`/`sc`/`lv`): 10, or 10.25 / 10.5 with `S.ui.countStars`. Star level: `starLevel(v)`, `scStars(al,pid,tid)`;
+  `scRaw`/`sc`/`lv`): 10, or 10.25 / 10.5 with `S.ui.countStars` true, 10.5 / 11 when it's `'big'` (use `starVal(st)`). Star level: `starLevel(v)`, `scStars(al,pid,tid)`;
   rows carry it (`pairRows` sa/sb/st, `groupRows` sts/st, `bandRows` st). Stars break ties in `favSort`/`leastSort`,
   `autoOrder`/`isTied` and top lists; `tieKey()` = same scores + same stars. Show single scores with `fmtSc(v, st)` /
   `ratePill(v, f, st)` (silver/gold pills unless `S.ui.starCol === false`). Typed via `parseScoreText`, + / − step
@@ -50,6 +50,7 @@ front-end dev. Keep explanations plain, avoid wasting tokens, test changes in th
   Save PNG (`capture(id)`, `.part-only` header shows only in that image). Per-person rank lists hide behind a toggle
   (`S.ui.rankCols`, hidden by default for 3+ people). Stats Top/Bottom list every tied track.
 - 3+ people visible → group views; "Showing" panel hides people / top N / harshest N / extremes.
+  "Highest average first" tickbox (`sl.view.byAvg`) sorts `vis()` by `ctxAvg` (open album, else band), left = highest.
 - Group stats: hot takes, consensus podium (by everyone's lowest score), "without X", taste camps (average-linkage on
   the matrix's current measure, join only ≥10 points above the average pair). Who agrees with whom has Normal match /
   Score correlation (r as %) tabs (`S.ui.mxMode`). Group line charts = average + low–high band; tapping names

@@ -45,7 +45,7 @@
   // ---- Task 4: settings ----
   T('drop worst unaffected when off', () => { S.ui.countStars = false; S.ui.drop = 1; S.ui.dropMode = 'own'; const al = starFixture(); al.tracks = al.tracks.slice(0, 5); eq(overall(al, 'pE'), 10); eq(overall(al, 'pB'), 10); });
   T('drop worst by value when on', () => { S.ui.countStars = true; S.ui.drop = 1; S.ui.dropMode = 'own'; const al = starFixture(); al.tracks = al.tracks.slice(0, 5); eq(overall(al, 'pE'), (10.5 + 10.25 + 10.5 + 10.25) / 4); });
-  T('settings actions', () => { const c = !!S.ui.countStars, k = S.ui.starCol !== false; ACT.countStars(); eq(!!S.ui.countStars, !c); ACT.starCol(); eq(S.ui.starCol !== false, !k); });
+  T('settings actions', () => { const c = !!S.ui.countStars, k = S.ui.starCol !== false; ACT.countStars({ dataset: { v: c ? '' : '1' } }); eq(!!S.ui.countStars, !c); ACT.countStars({ dataset: { v: 'big' } }); eq(S.ui.countStars, 'big'); ACT.countStars({ dataset: { v: c ? '1' : '' } }); ACT.starCol(); eq(S.ui.starCol !== false, !k); });
   T('star controls only with stars', () => { eq(/data-act="countStars"/.test(dropBar()), slotHasStars()); });
 
   // ---- Task 5: tiebreaking ----
@@ -84,6 +84,7 @@
   // ---- Final review fixes ----
   T('cutTies finds ties past a non-tie', () => { const r = (a, b) => ({ a, b, sa: 0, sb: 0 }); const x = cutTies([r(9, 10), r(10, 9), r(9, 10)], 1); eq(x.extra.length, 1); eq(x.extra[0].a, 9); });
   T('paste reads escaped post text', () => { eq(parseScoreLines('Noro: 10\\* 8\nBed: 10\\*\\*'), [['10*', 8], ['10**']]); });
+  T('scoreNum big', () => { S.ui.countStars = 'big'; eq([scoreNum('10*'), scoreNum('10**'), scoreNum(10)], [10.5, 11, 10]); eq(yRange([7, 11])[1], 11); const h = histogram([{ name: 'a', color: '#fff', values: [10, 10.5, 11, 9] }]); eq(/>10\*\*</.test(h) && />10\*</.test(h), true); S.ui.countStars = false; });
   T('chart range fits counted stars', () => { S.ui.countStars = true; eq(yRange([7, 10.5])[1] >= 10.5, true); S.ui.countStars = false; eq(yRange([7, 10])[1], 10); });
   T('paste preview shows stars', () => { const src = [...document.scripts].map(s => s.textContent).join('\n'); eq(/fmtNum\(map\[i\]\[p\.id\]\)/.test(src), false); });
 

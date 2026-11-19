@@ -709,6 +709,10 @@ function vis() {
     let pick = mode === 'top' ? ranked.slice(0, n) : mode === 'bottom' ? ranked.slice(-n) : ranked.length > 1 ? [ranked[0], ranked[ranked.length - 1]] : ranked;
     if (pick.length) { const ids = new Set(pick.map(x => x.p.id)); P = P.filter(p => ids.has(p.id)); }
   }
+  if (v.byAvg && P.length > 2) { // groups: highest average on the left (people with no scores go last)
+    const a = new Map(P.map(p => [p.id, ctxAvg(p.id)]));
+    P = P.slice().sort((x, y) => (a.get(y.id) ?? -1) - (a.get(x.id) ?? -1));
+  }
   return P;
 }
 const grp = () => vis().length > 2;
@@ -721,7 +725,9 @@ const offSong = (al, tid) => !S.ui.keepOff && !!al.off?.includes(tid);
 // Special 10s are stored as the strings '10*' / '10**'. They read as 10 (stars only break ties) unless "count stars" is on
 const STAR_VAL = { 1: 10.25, 2: 10.5 };
 const starLevel = v => v === '10*' ? 1 : v === '10**' ? 2 : 0;
-const scoreNum = v => { const st = starLevel(v); if (st) return S.ui.countStars ? STAR_VAL[st] : 10; return (v === '' || v == null || isNaN(v)) ? null : +v; };
+const STAR_BIG = { 1: 10.5, 2: 11 }; // Stars: Count big
+const starVal = st => (S.ui.countStars === 'big' ? STAR_BIG : STAR_VAL)[st];
+const scoreNum = v => { const st = starLevel(v); if (st) return S.ui.countStars ? starVal(st) : 10; return (v === '' || v == null || isNaN(v)) ? null : +v; };
 const scRaw = (al, pid, tid) => scoreNum(al.scores?.[pid]?.[tid]);
 const sc = (al, pid, tid) => offSong(al, tid) ? null : scRaw(al, pid, tid);
 const scStars = (al, pid, tid) => offSong(al, tid) ? 0 : starLevel(al.scores?.[pid]?.[tid]);
@@ -1036,7 +1042,7 @@ const noData = msg => `<p class="muted small">${msg || 'Not enough data yet.'}</
 function yRange(vals) {
   const v = vals.filter(x => x != null && !isNaN(x)); if (!v.length) return [0, 10];
   let lo = Math.floor((Math.min(...v) - .25) * 2) / 2, hi = Math.ceil((Math.max(...v) + .25) * 2) / 2;
-  lo = Math.max(0, lo); hi = Math.min(S.ui.countStars ? 10.5 : 10, hi); if (hi - lo < 1) lo = Math.max(0, hi - 1);
+  lo = Math.max(0, lo); hi = Math.min(S.ui.countStars ? starVal(2) : 10, hi); if (hi - lo < 1) lo = Math.max(0, hi - 1);
   return [lo, hi];
 }
 function lineChart({ labels, series, titles, sub, h = 250 }) { // sub: optional second row of x labels
@@ -1204,7 +1210,7 @@ function histogram(series, { chips = false, wide = false, exact = series.length 
   const leg = chips ? pickLegend(series, { act: 'distPerson', on: p => !off.has(p.id), dimOff: true, hint: 'Tap names to switch people off and on.' }) : legend(series);
   const all = on.flatMap(s => s.values); if (!all.length) return noData('Everyone is switched off. Tap a name to show them.') + leg;
   const binOf = exact ? v => +(+v).toFixed(2) : v => v > 10 ? 10.25 : v >= 10 ? 10 : Math.floor(v * 2 + 1e-9) / 2; // stars counted: 10*/10** above 10
-  const lab = v => v > 10 ? fmtSc(v, v >= 10.5 ? 2 : 1) : fmtNum(v);
+  const lab = v => v > 10 ? fmtSc(v, v >= starVal(2) ? 2 : 1) : fmtNum(v);
   const bins = [...new Set(all.map(binOf))].sort((a, b) => a - b);
   const label = b => { const vs = all.filter(v => binOf(v) === b), lo = Math.min(...vs), hi = Math.max(...vs); return lo === hi ? [lab(lo)] : [lab(lo) + '–', lab(hi)]; };
   const counts = on.map(s => bins.map(b => s.values.filter(v => binOf(v) === b).length)), mx = Math.max(1, ...counts.flat());
@@ -1255,7 +1261,8 @@ function renderSide() {
         <option value="top" ${mode === 'top' ? 'selected' : ''}>Top raters only</option>
         <option value="bottom" ${mode === 'bottom' ? 'selected' : ''}>Harshest raters only</option>
         <option value="ext" ${mode === 'ext' ? 'selected' : ''}>Highest vs lowest</option></select>
-        ${mode === 'top' || mode === 'bottom' ? `<input id="viewN" type="number" min="1" max="${sl.people.length}" value="${v.n || 3}" style="flex:0 0 60px" title="How many">` : ''}</div>` : ''}
+        ${mode === 'top' || mode === 'bottom' ? `<input id="viewN" type="number" min="1" max="${sl.people.length}" value="${v.n || 3}" style="flex:0 0 60px" title="How many">` : ''}</div>
+        <label class="small" style="display:flex;align-items:center;gap:6px;margin-top:8px;cursor:pointer" title="Order people by their average in the open album (or the whole band), highest on the left"><input type="checkbox" id="viewByAvg" ${v.byAvg ? 'checked' : ''} style="width:auto;margin:0">Highest average first</label>` : ''}
       <p class="small muted" style="margin:6px 0 0">${vis().length === 2 ? 'Head-to-head view' : vis().length > 2 ? `Group view · ${vis().length} people` : 'Solo view'}. Tap a name to hide or show it.</p>`; })() : ''}
   </div>
   <div class="sect"><div class="lbl-row"><span class="lbl">Library</span><button class="link" data-act="addAlbum">+ Add album</button></div>
@@ -1329,7 +1336,7 @@ function dropBar() {
     <div class="seg">${[0, 1, 2, 3].map(n => `<button class="${S.ui.drop === n ? 'on' : ''}" data-act="setDrop" data-n="${n}">${n ? n : 'Off'}</button>`).join('')}</div>
     <select id="dropMode" ${S.ui.drop ? '' : 'disabled'}><option value="own" ${S.ui.dropMode === 'own' ? 'selected' : ''}>each person drops their own worst</option><option value="both" ${S.ui.dropMode === 'both' ? 'selected' : ''}>drop the worst for both (combined)</option></select>
     ${(n => n ? `<span class="muted" style="margin-left:6px">Left-out songs (${n}):</span><div class="seg"><button class="${S.ui.keepOff ? '' : 'on'}" data-act="keepOff" title="Songs switched to Left out in Ratings are not counted">Not counted</button><button class="${S.ui.keepOff ? 'on' : ''}" data-act="keepOff" title="Count every song, as if none were left out">Counted</button></div>` : '')(slot().bands.reduce((t, b) => t + b.albums.reduce((u, a) => u + (a.off || []).filter(id => a.tracks.some(x => x.id === id)).length, 0), 0))}
-    ${!VIEWER && slotHasStars() ? `<span class="muted" style="margin-left:6px">Stars:</span><div class="seg"><button class="${S.ui.countStars ? '' : 'on'}" data-act="countStars" title="10* and 10** only break ties; every average reads them as 10">Tiebreak only</button><button class="${S.ui.countStars ? 'on' : ''}" data-act="countStars" title="10* counts as 10.25 and 10** as 10.5 in every stat">Count (10* = 10.25)</button></div>
+    ${!VIEWER && slotHasStars() ? `<span class="muted" style="margin-left:6px">Stars:</span><div class="seg"><button class="${S.ui.countStars ? '' : 'on'}" data-act="countStars" data-v="" title="10* and 10** only break ties; every average reads them as 10">Tiebreak only</button><button class="${S.ui.countStars === true ? 'on' : ''}" data-act="countStars" data-v="1" title="10* counts as 10.25 and 10** as 10.5 in every stat">Count (10* = 10.25)</button><button class="${S.ui.countStars === 'big' ? 'on' : ''}" data-act="countStars" data-v="big" title="10* counts as 10.5 and 10** as 11 in every stat">Count big (10* = 10.5)</button></div>
     <span class="muted" style="margin-left:6px">Star colours:</span><div class="seg"><button class="${S.ui.starCol !== false ? 'on' : ''}" data-act="starCol">On</button><button class="${S.ui.starCol !== false ? '' : 'on'}" data-act="starCol">Off</button></div>` : ''}</div>`;
 }
 // any 10* / 10** in this slot (the star controls only show once someone has used one)
@@ -1729,7 +1736,7 @@ function personInsights(al, p) {
       ${len ? row('Length', '', len[0], len[1]) : ''}
     </div></div>`;
 }
-const starNote = () => S.ui.countStars && slotHasStars() ? `<p class="small muted" style="margin:0 0 12px">10* counts as 10.25 and 10** as 10.5 in these stats (Stars: Count).</p>` : '';
+const starNote = () => S.ui.countStars && slotHasStars() ? `<p class="small muted" style="margin:0 0 12px">10* counts as ${fmtNum(starVal(1))} and 10** as ${fmtNum(starVal(2))} in these stats (Stars: Count${S.ui.countStars === 'big' ? ' big' : ''}).</p>` : '';
 const dropNote = () => starNote() + (S.ui.drop ? `<p class="small" style="margin:0 0 12px;color:var(--warn)">These stats leave out ${S.ui.dropMode === 'own' ? `each person's own worst ${S.ui.drop}` : `the ${S.ui.drop} worst track${S.ui.drop > 1 ? 's' : ''} for everyone`} on every album. Set “Drop worst tracks” to Off to include them.</p>` : '');
 function statsGroup(al, P) {
   const rows = groupRows(al, P);
@@ -2704,7 +2711,7 @@ const ACT = {
   artSort: el => { S.ui.artSort = el.dataset.s; save(); rerender(); },
   songOff: el => { const al = album(), id = el.dataset.tid, s = new Set(al.off || []); s.has(id) ? s.delete(id) : s.add(id); al.off = [...s]; save(); renderAll(); },
   keepOff: () => { S.ui.keepOff = !S.ui.keepOff; save(); renderAll(); },
-  countStars: () => { S.ui.countStars = !S.ui.countStars; save(); renderAll(); },
+  countStars: el => { const v = el.dataset.v; S.ui.countStars = v === 'big' ? 'big' : !!v; save(); renderAll(); },
   starCol: () => { S.ui.starCol = S.ui.starCol === false; save(); renderAll(); },
   artAlbAll: () => { S.ui.artAlbAll = !S.ui.artAlbAll; save(); rerender(); },
   vTab: el => { S.cur.vb = el.dataset.id || null; S.cur.vpick = false; renderAll(); window.scrollTo(0, 0); },
@@ -3029,7 +3036,7 @@ function staticSummary(b, als, P, whole) {
 }
 function buildStaticBody({ b, als, pids, parts, whole: wholeOpt, controls = '' }) {
   const sl = slot(), saved = { view: sl.view, cur: { ...S.cur } };
-  sl.view = { hidden: sl.people.filter(p => !pids.includes(p.id)).map(p => p.id) }; // render as if only the chosen people exist
+  sl.view = { hidden: sl.people.filter(p => !pids.includes(p.id)).map(p => p.id), byAvg: saved.view?.byAvg }; // render as if only the chosen people exist
   let body = '';
   EXPORTING = true;
   try {
@@ -3241,6 +3248,8 @@ document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'slotSel') {
     go({ slot: t.value, ...firstSpot(S.slots.find(s => s.id === t.value)), page: S.cur.page }); save(); renderAll(); // stays on All artists if it was open
+  } else if (t.id === 'viewByAvg') {
+    const sl = slot(); sl.view = sl.view || {}; sl.view.byAvg = t.checked; save(); renderAll();
   } else if (t.id === 'viewMode' || t.id === 'viewN') {
     const sl = slot(); sl.view = sl.view || {};
     if (t.id === 'viewMode') sl.view.mode = t.value; else sl.view.n = Math.max(1, +t.value || 1);
