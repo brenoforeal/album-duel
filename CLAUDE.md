@@ -60,6 +60,10 @@ front-end dev. Keep explanations plain, avoid wasting tokens, test changes in th
   past listens are made on purpose (Start a re-listen / Add a past listen) so typo fixes never count.
 - All artists page (`S.cur.page='artists'`, solo/duo only): each band counted the way its own page counts it. Has
   Overall average, Every album table (top 10, `S.ui.artAlbAll` shows all), biggest differences, distribution, spot/length bars.
+  Tiles, artist table and Every album sit in a `cols2b` group (`.wide2`) so they're half width like the chart cards (readable
+  when the 960px image is cropped on a phone); the per-person artist rankings are stacked (`.rankstack`) at the page bottom; a column ≤600px gets the phone
+  table layout via `@container`. Screenshot copy: closed `<details>` are emptied (html2canvas drew their insides on top) and
+  charts reset to 100% width before the widen check (they arrived at the live width and stretched the image).
   "Artists" button row (`artHideBar`) hides artists from the whole page: `S.ui.artHide` = lowercased band names (works in
   My library too), `artBands()` filters them; Export page leaves hidden artists out.
 - `trackNumCard()` (solo/duo, band Stats + All artists): spot highlights + one `<details>` row per track number

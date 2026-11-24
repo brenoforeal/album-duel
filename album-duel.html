@@ -281,6 +281,14 @@ ol.rank-list{list-style:none;margin:0;padding:0}
 @media (max-width:700px){.kpis.k4{grid-template-columns:1fr 1fr}}
 .kpis.kg{grid-template-columns:repeat(var(--kc),minmax(0,1fr))}
 @media (max-width:700px){.kpis.kg{grid-template-columns:1fr 1fr}.kpis.kg > .kpi:last-child:nth-child(odd){grid-column:span 2}}
+/* All artists top: tiles, tables and rankings in half-width columns (like the chart cards), so a cropped image reads on a phone;
+   a narrow column gets the phone table layout (artist / releases move under the name) */
+.cols2.wide2 > div{container-type:inline-size}
+.rankstack{display:flex;flex-direction:column;gap:16px;margin-bottom:16px;max-width:calc(50% - 8px)}
+@media (max-width:900px){body:not(.snapping) .rankstack{max-width:none}}
+.cols2.wide2 .card{margin-bottom:0!important}
+@container (max-width:760px){.kpis.kg{grid-template-columns:1fr 1fr}.kpis.kg > .kpi:last-child:nth-child(odd){grid-column:span 2}}
+@container (max-width:600px){.mob-hide{display:none}.mob-only{display:block;font-weight:400}.alltab .l{min-width:0}}
 
 /* text fields in a row take the leftover space and may shrink, so buttons beside them never spill out */
 .row > input:not([type=checkbox]):not([type=radio]):not([type=color]),.row > select{flex:1 1 0;width:auto;min-width:0}
@@ -1955,9 +1963,9 @@ function renderArtistsIn(lib) {
   const pill = v => ratePill(v, fmt2);
   // "incl. EPs" / "incl. compilations" when the band's switch counts more than albums
   const rel = r => { const t = [...new Set(statAlbums(r.b).map(relType).filter(k => k !== 'album'))].map(k => k === 'ep' ? 'EPs' : 'compilations'); return `${r.nRel}${t.length ? ` <span class="muted small">incl. ${t.join(' & ')}</span>` : ''}`; };
-  const table = `<table class="sumtab arttab"><thead><tr><th class="rk">${sort === 'name' ? '' : 'Rank'}</th><th class="l">Artist</th><th>Releases</th>${B ? `<th style="color:${A.color}" title="${esc(A.name)}">${pn(A, 10)}</th><th style="color:${B.color}" title="${esc(B.name)}">${pn(B, 10)}</th><th>Avg</th><th>Match</th><th>Gap</th>` : `<th>Songs</th><th>Avg</th><th class="l2">Best album</th>`}</tr></thead>
+  const table = `<table class="sumtab arttab"><thead><tr><th class="rk">${sort === 'name' ? '' : 'Rank'}</th><th class="l">Artist</th><th class="mob-hide">Releases</th>${B ? `<th style="color:${A.color}" title="${esc(A.name)}">${pn(A, 10)}</th><th style="color:${B.color}" title="${esc(B.name)}">${pn(B, 10)}</th><th>Avg</th><th>Match</th><th>Gap</th>` : `<th>Songs</th><th>Avg</th><th class="l2">Best album</th>`}</tr></thead>
     <tbody>${list.map((r, i) => { const [x, y] = r.per, gap = B && x.a != null && y.a != null ? y.a - x.a : null;
-      return `<tr><td class="rk">${sort === 'name' || key(r) == null ? '' : '#' + (i + 1)}</td><td class="l"><button class="link-row" data-act="openBand" data-id="${r.b.id}"${r.b._slot ? ` data-slot="${r.b._slot}"` : ''}>${esc(r.b.name)}</button></td><td>${rel(r)}</td>
+      return `<tr><td class="rk">${sort === 'name' || key(r) == null ? '' : '#' + (i + 1)}</td><td class="l"><button class="link-row" data-act="openBand" data-id="${r.b.id}"${r.b._slot ? ` data-slot="${r.b._slot}"` : ''}>${esc(r.b.name)}</button><div class="muted small mob-only">${r.nRel} release${r.nRel === 1 ? '' : 's'}</div></td><td class="mob-hide">${rel(r)}</td>
       ${B ? `<td>${pill(x.a)}</td><td>${pill(y.a)}</td><td class="avg">${fmt2(r.both)}</td><td>${r.ag ? r.ag.match + '%' : '–'}</td><td class="gap" style="color:${gap == null || Math.abs(gap) < .005 ? 'var(--muted)' : gap > 0 ? B.color : A.color}">${gap == null ? '' : Math.abs(gap) < .005 ? '=' : (gap > 0 ? '+' : '−') + fmt2(Math.abs(gap))}</td>`
         : `<td>${x.n}</td><td>${pill(x.a)}</td><td class="l2">${x.best ? esc(trunc(x.best.al.nick || x.best.al.title, 28)) + ` <span class="muted">${fmt2(x.best.v)}</span>` : '–'}</td>`}</tr>`; }).join('')}</tbody></table>`;
   // every song you rated, across every artist (each band counted its own way, repeats once)
@@ -2004,18 +2012,16 @@ function renderArtistsIn(lib) {
   const matchCard = B && withAg.length ? `<div class="card"><h3>Match per artist</h3>${hbars(withAg.map(r => ({ label: r.b.name, vals: [r.ag.match] })), [{ name: 'Match %', color: PAL.both }], { ...pct, lo: 0 })}<p class="small muted" style="margin:6px 0 0">How close your actual scores are, artist by artist.</p></div>` : '';
   const corrCard = B && corrs.some(v => v != null) ? `<div class="card"><h3>Score correlation per artist</h3>${hbars(withAg.map((r, i) => ({ label: r.b.name, vals: [corrs[i]] })), [{ name: 'Correlation %', color: PAL.both }], { ...pct, lo: Math.min(0, ...corrs.filter(v => v != null)) })}<p class="small muted" style="margin:6px 0 0">Whether you like the same songs, whatever your scale. More reliable for artists with lots of rated songs.</p></div>` : '';
   const rankCards = P.map((p, j) => { const ranked = rows.map(r => ({ r, x: r.per[j] })).filter(o => o.x.a != null).sort((u, v) => v.x.a - u.x.a);
-    return `<div class="card"><h3 style="color:${p.color}">${esc(p.name)}'s artist ranking</h3><ul class="dlist">${ranked.map((o, i) => `<li><span>#${i + 1} ${esc(o.r.b.name)}${o.x.best ? ` <span class="muted small">best: ${esc(o.x.best.al.nick || trunc(o.x.best.al.title, 22))}</span>` : ''}</span><b>${fmt2(o.x.a)}</b></li>`).join('') || '<li class="muted">No scores yet</li>'}</ul></div>`; }).join('');
+    return `<div class="card"><h3 style="color:${p.color}">${esc(p.name)}'s artist ranking</h3><ul class="dlist">${ranked.map((o, i) => `<li><span>#${i + 1} ${esc(o.r.b.name)}${o.x.best ? ` <span class="muted small">best: ${esc(o.x.best.al.nick || trunc(o.x.best.al.title, 22))}</span>` : ''}</span><b>${fmt2(o.x.a)}</b></li>`).join('') || '<li class="muted">No scores yet</li>'}</ul></div>`; });
   $('#main').innerHTML = (VIEWER ? '' : tools) + dropBar() + `<div id="snapArea" class="snap-area"><div class="eyebrow">${lib || VIEWER?.lib ? 'Every save slot' : 'Library'}</div><h1 style="margin-bottom:6px">${lib || VIEWER?.lib ? `${esc(A.name)}'s library` : 'All artists'}</h1>
     <p class="muted small" style="margin:0 0 16px">${P.map(nameDot).join(' · ')} · ${rows.length} artist${rows.length === 1 ? '' : 's'}${(h => h.length ? ` · without ${h.map(b => esc(b.name)).join(', ')}` : '')(slot().bands.filter(b => b.albums.length && artHidden(b)))}${VIEWER ? ' · ' + esc(VIEWER.date) : ''}${S.ui.drop ? ` · each album without ${S.ui.dropMode === 'own' ? "each person's own" : 'the'} worst ${S.ui.drop}` : ''}</p>
-    ${kgrid(kp)}
-    <div class="row wrap no-snap" style="margin-bottom:10px;gap:6px"><span class="small muted">Sort by</span><div class="seg wrap">${sorts.map(([k, l]) => `<button class="${sort === k ? 'on' : ''}" data-act="artSort" data-s="${k}">${esc(trunc(l, 12))}</button>`).join('')}</div></div>
+    ${cols2b([[kgrid(kp), 300], [`<div class="row wrap no-snap" style="margin-bottom:10px;gap:6px"><span class="small muted">Sort by</span><div class="seg wrap">${sorts.map(([k, l]) => `<button class="${sort === k ? 'on' : ''}" data-act="artSort" data-s="${k}">${esc(trunc(l, 12))}</button>`).join('')}</div></div>
     ${artHideBar()}
-    <div class="card" style="padding:8px 10px;overflow-x:auto;margin-bottom:16px">${table}</div>
+    <div class="card" style="padding:8px 10px;overflow-x:auto">${table}</div>`, 60 + 37 * list.length], [albTable, 90 + 37 * shown.length]]).replace('class="cols2"', 'class="cols2 wide2"')}
     ${lib ? libPickCard(lib) : ''}
-    ${albTable}
     ${(t => `<div class="cgrid">${B ? topTogetherCard(P, t.pairs) : ''}${P.map(p => topBottomCard(p, t.per[p.id].map(r => ({ ...r, rel: relRank(r, p.id) })))).join('')}</div>`)(artistTopRows(P))}
     ${cols2([tnCard, spotCard, lenBarCard], [matchCard, corrCard, distCard, diffCard, lenCard].filter(Boolean))}
-    <div class="cgrid">${rankCards}</div>
+    <div class="rankstack">${rankCards.join('')}</div>
     <p class="small muted" style="margin:0">Each artist is counted the way its own page counts it: its Albums only / Everything switch, the albums it counts, Drop worst, and repeated songs once. Averages are per song. Tap an artist to open ${VIEWER ? 'its tab' : 'it'}.</p>
     ${VIEWER ? `<p class="muted small" style="margin-top:30px">Made with Album Duel · snapshot from ${esc(VIEWER.date)}</p>` : snapFooter()}</div>`;
 }
@@ -2504,6 +2510,8 @@ async function captureEl(id) {
   document.body.classList.add('snapping'); if (id !== 'snapArea') document.body.classList.add('snapping-part');
   try { return await html2canvas(el, { backgroundColor: '#0a0a0a', scale: 2, useCORS: true, logging: false, windowWidth: 1400, windowHeight: 900, onclone: async d => {
     const e = d.getElementById(id); if (!e) return;
+    // html2canvas draws the hidden insides of closed <details> (tie lists, track-number songs) on top of everything: drop them from the copy
+    d.querySelectorAll('details:not([open])').forEach(x => [...x.childNodes].forEach(c => c.nodeName !== 'SUMMARY' && c.remove()));
     balanceCols(d); // the copy is 1400px wide: two columns again even when taken on a phone
     // Text is laid out in this hidden copy, then drawn with the main page's fonts. If Inter hasn't loaded here yet
     // (common on phones) the widths disagree and words come out spread apart, so wait for it, or use system fonts in both.
@@ -2516,6 +2524,8 @@ async function captureEl(id) {
     // once drawn at normal size. Anything with a max-height is never boosted, so give everything one.
     const nb = d.createElement('style'); nb.textContent = '*{max-height:1000000px}'; d.head.appendChild(nb);
     e.style.width = '960px'; e.style.maxWidth = 'none';
+    // charts arrive at the live page's pixel width (wider than a half-width card when the window is narrow): let them fit their card first
+    d.querySelectorAll('svg.chart').forEach(s => { s.removeAttribute('width'); s.removeAttribute('height'); s.style.width = '100%'; s.style.height = 'auto'; });
     // big groups: if any box (e.g. a ratings table with many people) is wider than its card, widen the whole image to fit
     const scrollers = () => [...e.querySelectorAll('.card')].concat([...e.querySelectorAll('div')].filter(x => /auto|scroll/.test(d.defaultView.getComputedStyle(x).overflowX)));
     for (let k = 0; k < 8; k++) {
