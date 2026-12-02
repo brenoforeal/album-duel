@@ -1620,6 +1620,7 @@ function summaryBlock(al) {
   return `<div class="row wrap no-snap" style="margin-bottom:10px;gap:8px"><div class="seg"><button class="${byList ? '' : 'on'}" data-act="sumSort" data-s="rank">By ranking</button><button class="${byList ? 'on' : ''}" data-act="sumSort" data-s="list">Tracklist order</button></div>
       <span style="flex:1"></span><button class="btn sm" data-act="snapCopy" data-snap="sumSnap">Copy image</button><button class="btn sm" data-act="snapSave" data-snap="sumSnap">Save PNG</button></div>
     <div id="sumSnap"><div class="part-only sum-head">${coverHTML(al, 46)}<div><div class="eyebrow" style="margin:0">${esc(band().name)}${al.year ? ' · ' + al.year : ''}</div><div style="font-size:19px;font-weight:800">${esc(al.title)}</div></div></div>
+      <div class="part-only overall" style="margin:0 0 14px">${overallCards(al)}</div>
       <div class="sum-grid"><div><div class="card" style="padding:8px 10px;overflow-x:auto">${table}</div>${cards.length ? `<div class="sum-row">${cards.join('')}</div>` : ''}</div><div class="sum-side">${glance}</div></div></div>`;
 }
 function ranksTab(al) {
