@@ -64,6 +64,8 @@ front-end dev. Keep explanations plain, avoid wasting tokens, test changes in th
   when the 960px image is cropped on a phone); the per-person artist rankings are stacked (`.rankstack`) at the page bottom; a column ≤600px gets the phone
   table layout via `@container`. Screenshot copy: closed `<details>` are emptied (html2canvas drew their insides on top) and
   charts reset to 100% width before the widen check (they arrived at the live width and stretched the image).
+  "Match: 2+ albums only" tickbox (`S.ui.artMin2`, duo): Most agreed/argued artist, Match sort and the per-artist match/correlation
+  charts skip artists with fewer than 2 albums both people rated (`nBoth`). A second tickbox (`S.ui.artMin2All`) does the same for Overall match + More generous.
   "Artists" button row (`artHideBar`) hides artists from the whole page: `S.ui.artHide` = lowercased band names (works in
   My library too), `artBands()` filters them; Export page leaves hidden artists out.
 - `trackNumCard()` (solo/duo, band Stats + All artists): spot highlights + one `<details>` row per track number

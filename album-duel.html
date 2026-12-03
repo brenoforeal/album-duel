@@ -1942,7 +1942,7 @@ function artistRows(P) {
       return { p, a: v.length ? avg(v) : null, n: v.length, rel: als.filter(al => ratedCount(al, p.id)).length, best };
     });
     const ag = B ? agreement(effs.flatMap(al => pairRows(al, A, B)).filter(notRepeat(b))) : null;
-    return { b, nRel: als.length, per, ag, both: per.every(x => x.a != null) ? avg(per.map(x => x.a)) : null };
+    return { b, nRel: als.length, nBoth: B ? effs.filter(al => pairRows(al, A, B).length).length : 0, per, ag, both: per.every(x => x.a != null) ? avg(per.map(x => x.a)) : null };
   }).filter(r => r.per.some(x => x.a != null));
 }
 function renderArtists() {
@@ -1959,7 +1959,9 @@ function renderArtistsIn(lib) {
   if (!rows.length) return note('No scores yet. Rate some albums and every artist shows up here.');
   const sorts = B ? [['avg', 'Average'], ['a', A.name], ['b', B.name], ['match', 'Match'], ['name', 'Name']] : [['avg', 'Average'], ['songs', 'Most rated'], ['name', 'Name']];
   const sort = sorts.some(x => x[0] === S.ui.artSort) ? S.ui.artSort : 'avg';
-  const key = r => sort === 'a' ? r.per[0].a : sort === 'b' ? r.per[1].a : sort === 'match' ? (r.ag ? r.ag.match : null) : sort === 'songs' ? r.per[0].n : B ? r.both : r.per[0].a;
+  // "2+ albums" switch: artists you both rated on fewer than 2 albums sit out the match picks and rankings
+  const min2 = !!(B && S.ui.artMin2), min2all = !!(B && S.ui.artMin2All), agOk = r => !!r.ag && (!min2 || r.nBoth >= 2);
+  const key = r => sort === 'a' ? r.per[0].a : sort === 'b' ? r.per[1].a : sort === 'match' ? (agOk(r) ? r.ag.match : null) : sort === 'songs' ? r.per[0].n : B ? r.both : r.per[0].a;
   const list = sort === 'name' ? [...rows].sort((x, y) => x.b.name.localeCompare(y.b.name)) : [...rows].sort((x, y) => (key(y) ?? -1) - (key(x) ?? -1) || x.b.name.localeCompare(y.b.name));
   const pill = v => ratePill(v, fmt2);
   // "incl. EPs" / "incl. compilations" when the band's switch counts more than albums
@@ -1974,10 +1976,10 @@ function renderArtistsIn(lib) {
   const tot = all.map(l => avg(l.map(r => r.v)));
   let kp;
   if (B) {
-    const bothR = rows.filter(r => r.both != null), ag = agreement(rows.flatMap(r => statAlbums(r.b).map(effAlbum).flatMap(al => pairRows(al, A, B)).filter(notRepeat(r.b))));
-    const ok = bothR.filter(r => r.ag && r.ag.n >= 5), most = ok.length ? ok.reduce((x, y) => y.ag.match > x.ag.match ? y : x) : null, least = ok.length > 1 ? ok.reduce((x, y) => y.ag.match < x.ag.match ? y : x) : null;
+    const bothR = rows.filter(r => r.both != null), ag = agreement(rows.filter(r => !min2all || r.nBoth >= 2).flatMap(r => statAlbums(r.b).map(effAlbum).flatMap(al => pairRows(al, A, B)).filter(notRepeat(r.b))));
+    const ok = bothR.filter(r => agOk(r) && r.ag.n >= 5), most = ok.length ? ok.reduce((x, y) => y.ag.match > x.ag.match ? y : x) : null, least = ok.length > 1 ? ok.reduce((x, y) => y.ag.match < x.ag.match ? y : x) : null;
     kp = kpi('Overall average', P.map((p, j) => `<span style="color:${p.color}">${fmt2(tot[j])}</span>`).join(' <span class="muted" style="font-size:14px">·</span> '), tot.every(v => v != null) ? `together <b style="color:${PAL.both}">${fmt2(avg(tot))}</b> · per song` : 'per song')
-      + kpi('Artists you both rated', bothR.length, `${rows.length} artist${rows.length === 1 ? '' : 's'} in total`) + kpi('Overall match', ag ? ag.match + '%' : '–', ag ? `${ag.n} songs you both rated` : '')
+      + kpi('Artists you both rated', bothR.length, `${rows.length} artist${rows.length === 1 ? '' : 's'} in total`) + kpi('Overall match', ag ? ag.match + '%' : '–', ag ? `${ag.n} songs you both rated${min2all ? ' · 2+ album artists' : ''}` : '')
       + (most ? kpi('Most agreed artist', esc(most.b.name), most.ag.match + '% match') : '') + (least ? kpi('Most argued artist', esc(least.b.name), least.ag.match + '% match') : '')
       + (ag ? kpi('More generous', Math.abs(ag.gap) < .005 ? 'Even' : nameDot(ag.gap > 0 ? B : A), Math.abs(ag.gap) < .005 ? '' : `+${fmt2(Math.abs(ag.gap))} per song`) : '');
   } else {
@@ -2008,15 +2010,15 @@ function renderArtistsIn(lib) {
       return `<tr><td class="l">${esc(x.t.title)}<div class="muted small">${esc(x.al.nick || trunc(x.al.title, 26))} · ${esc(x.band.name)}</div></td>${sc2(x.a, A, x.d < 0)}${sc2(x.b, B, x.d > 0)}<td><span class="gapchip" style="background:${tint(w.color)};color:${w.color}" title="${esc(w.name)} higher">+${fmtNum(Math.abs(x.d))}</span></td></tr>`; }).join('')}</tbody></table>` : noData('You agree on every song so far.')}</div>`;
   }
   const lenCard = `<div class="card"><h3>Song length vs score (every artist)</h3>${scatter(P.map((p, j) => ({ name: p.name, color: p.color, pts: all[j].filter(r => r.t.ms).map(r => ({ x: r.t.ms / 60000, y: r.v, label: r.t.title })) })), { xfmt: v => fmtLen(v * 60000), xlabel: 'song length' })}</div>`;
-  const pct = { fmt: v => pctTxt(Math.round(v)) }, withAg = rows.filter(r => r.ag);
+  const pct = { fmt: v => pctTxt(Math.round(v)) }, withAg = rows.filter(agOk);
   const corrs = withAg.map(r => corrPct(r.ag));
-  const matchCard = B && withAg.length ? `<div class="card"><h3>Match per artist</h3>${hbars(withAg.map(r => ({ label: r.b.name, vals: [r.ag.match] })), [{ name: 'Match %', color: PAL.both }], { ...pct, lo: 0 })}<p class="small muted" style="margin:6px 0 0">How close your actual scores are, artist by artist.</p></div>` : '';
+  const matchCard = B && withAg.length ? `<div class="card"><h3>Match per artist</h3>${hbars(withAg.map(r => ({ label: r.b.name, vals: [r.ag.match] })), [{ name: 'Match %', color: PAL.both }], { ...pct, lo: 0 })}<p class="small muted" style="margin:6px 0 0">How close your actual scores are, artist by artist.${min2 ? ' Only artists with 2+ albums you both rated.' : ''}</p></div>` : '';
   const corrCard = B && corrs.some(v => v != null) ? `<div class="card"><h3>Score correlation per artist</h3>${hbars(withAg.map((r, i) => ({ label: r.b.name, vals: [corrs[i]] })), [{ name: 'Correlation %', color: PAL.both }], { ...pct, lo: Math.min(0, ...corrs.filter(v => v != null)) })}<p class="small muted" style="margin:6px 0 0">Whether you like the same songs, whatever your scale. More reliable for artists with lots of rated songs.</p></div>` : '';
   const rankCards = P.map((p, j) => { const ranked = rows.map(r => ({ r, x: r.per[j] })).filter(o => o.x.a != null).sort((u, v) => v.x.a - u.x.a);
     return `<div class="card"><h3 style="color:${p.color}">${esc(p.name)}'s artist ranking</h3><ul class="dlist">${ranked.map((o, i) => `<li><span>#${i + 1} ${esc(o.r.b.name)}${o.x.best ? ` <span class="muted small">best: ${esc(o.x.best.al.nick || trunc(o.x.best.al.title, 22))}</span>` : ''}</span><b>${fmt2(o.x.a)}</b></li>`).join('') || '<li class="muted">No scores yet</li>'}</ul></div>`; });
   $('#main').innerHTML = (VIEWER ? '' : tools) + dropBar() + `<div id="snapArea" class="snap-area"><div class="eyebrow">${lib || VIEWER?.lib ? 'Every save slot' : 'Library'}</div><h1 style="margin-bottom:6px">${lib || VIEWER?.lib ? `${esc(A.name)}'s library` : 'All artists'}</h1>
     <p class="muted small" style="margin:0 0 16px">${P.map(nameDot).join(' · ')} · ${rows.length} artist${rows.length === 1 ? '' : 's'}${(h => h.length ? ` · without ${h.map(b => esc(b.name)).join(', ')}` : '')(slot().bands.filter(b => b.albums.length && artHidden(b)))}${VIEWER ? ' · ' + esc(VIEWER.date) : ''}${S.ui.drop ? ` · each album without ${S.ui.dropMode === 'own' ? "each person's own" : 'the'} worst ${S.ui.drop}` : ''}</p>
-    ${cols2b([[kgrid(kp), 300], [`<div class="row wrap no-snap" style="margin-bottom:10px;gap:6px"><span class="small muted">Sort by</span><div class="seg wrap">${sorts.map(([k, l]) => `<button class="${sort === k ? 'on' : ''}" data-act="artSort" data-s="${k}">${esc(trunc(l, 12))}</button>`).join('')}</div></div>
+    ${cols2b([[kgrid(kp), 300], [`<div class="row wrap no-snap" style="margin-bottom:10px;gap:6px"><span class="small muted">Sort by</span><div class="seg wrap">${sorts.map(([k, l]) => `<button class="${sort === k ? 'on' : ''}" data-act="artSort" data-s="${k}">${esc(trunc(l, 12))}</button>`).join('')}</div>${B ? `<label class="small" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer" title="Most agreed / Most argued artist, Match sort and the per-artist match charts only use artists with 2 or more albums you both rated"><input type="checkbox" data-act="artMin2" style="width:auto;margin:0"${min2 ? ' checked' : ''}> Match: 2+ albums only</label><label class="small" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer" title="Overall match and More generous only count songs from artists with 2 or more albums you both rated"><input type="checkbox" data-act="artMin2All" style="width:auto;margin:0"${min2all ? ' checked' : ''}> Overall match: 2+ albums only</label>` : ''}</div>
     ${artHideBar()}
     <div class="card" style="padding:8px 10px;overflow-x:auto">${table}</div>`, 60 + 37 * list.length], [albTable, 90 + 37 * shown.length]]).replace('class="cols2"', 'class="cols2 wide2"')}
     ${lib ? libPickCard(lib) : ''}
@@ -2724,6 +2726,8 @@ const ACT = {
   keepOff: () => { S.ui.keepOff = !S.ui.keepOff; save(); renderAll(); },
   countStars: el => { const v = el.dataset.v; S.ui.countStars = v === 'big' ? 'big' : !!v; save(); renderAll(); },
   starCol: () => { S.ui.starCol = S.ui.starCol === false; save(); renderAll(); },
+  artMin2: () => { S.ui.artMin2 = !S.ui.artMin2; save(); rerender(); },
+  artMin2All: () => { S.ui.artMin2All = !S.ui.artMin2All; save(); rerender(); },
   artAlbAll: () => { S.ui.artAlbAll = !S.ui.artAlbAll; save(); rerender(); },
   vTab: el => { S.cur.vb = el.dataset.id || null; S.cur.vpick = false; renderAll(); window.scrollTo(0, 0); },
   vPick: () => { S.cur.vpick = !S.cur.vpick; renderAll(); },
