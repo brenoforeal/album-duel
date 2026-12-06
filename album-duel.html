@@ -1901,8 +1901,10 @@ function albumBar(b) {
 // (+ score correlation for two). Counted like the Stats tab: albums in scope, Drop worst, repeated songs once.
 function bandHeadStats(b) {
   const P = pairPeople(), [A, B] = pair(), als = statAlbums(b).map(effAlbum), keep = notRepeat(b);
-  const avgs = P.map(p => avg(bandRows(b, p.id).map(r => r.v))).filter(x => x != null);
+  const pa = P.map(p => avg(bandRows(b, p.id).map(r => r.v))), avgs = pa.filter(x => x != null);
   const bits = [];
+  // each person's own average first (two people; a bigger group would crowd the title)
+  if (P.length === 2) P.forEach((p, j) => { if (pa[j] != null) bits.push([`<span title="${esc(p.name)}">${pn(p, 12)}</span>`, `<span style="color:${p.color}">${fmt2(pa[j])}</span>`]); });
   if (avgs.length) bits.push([P.length > 1 ? 'Overall avg' : 'Average', `<span style="color:${P.length > 1 ? PAL.both : P[0].color}">${fmt2(avg(avgs))}</span>`]);
   if (B && P.length === 2) {
     const ag = agreement(als.flatMap(al => pairRows(al, A, B)).filter(keep));
