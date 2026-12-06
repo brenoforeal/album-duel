@@ -390,6 +390,12 @@ table.mx{border-collapse:separate;border-spacing:4px;width:100%}
 .acard .nm{font-weight:700;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .acard .sc{display:flex;flex-wrap:wrap;column-gap:10px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:3px}
 .trk-card{padding:10px 12px;overflow-x:auto}
+.band-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;margin-bottom:18px}
+.band-top h1{margin:0}
+.band-stats{display:flex;gap:8px;flex-wrap:wrap}
+.band-stats > div{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:7px 14px;min-width:96px}
+.band-stats .lab{font-size:11px;color:var(--muted);white-space:nowrap}
+.band-stats b{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
 .trk-wrap{max-width:920px}
 .trk-head{display:flex;align-items:center;gap:9px;margin-bottom:4px}
 .trk-head .cover{border-radius:4px;flex:none}
@@ -1891,6 +1897,22 @@ function albumBar(b) {
   return `<div class="no-snap" style="margin:-4px 0 14px"><div class="row wrap" style="gap:6px">${extras ? scopeSwitch(b) : ''}${chips.length > 1 ? `<span class="muted small" style="margin-right:4px">${extras && (b.relScope || 'albums') === 'all' ? 'Releases' : 'Albums'} counted:</span>
     ${chips.map(al => `<span class="chip ${albumHidden(b, al) ? 'off' : ''}" style="--c:var(--accent);cursor:pointer" data-act="toggleAlbum" data-id="${al.id}" title="${albumHidden(b, al) ? 'Count' : 'Leave out'} ${esc(al.title)}">${esc(al.nick || trunc(al.title, 22))}</span>`).join('')}` : ''}</div></div>`;
 }
+// numbers beside the band name (Albums / Track rankings): discography average, and for 2+ people overall match
+// (+ score correlation for two). Counted like the Stats tab: albums in scope, Drop worst, repeated songs once.
+function bandHeadStats(b) {
+  const P = pairPeople(), [A, B] = pair(), als = statAlbums(b).map(effAlbum), keep = notRepeat(b);
+  const avgs = P.map(p => avg(bandRows(b, p.id).map(r => r.v))).filter(x => x != null);
+  const bits = [];
+  if (avgs.length) bits.push([P.length > 1 ? 'Overall avg' : 'Average', `<span style="color:${P.length > 1 ? PAL.both : P[0].color}">${fmt2(avg(avgs))}</span>`]);
+  if (B && P.length === 2) {
+    const ag = agreement(als.flatMap(al => pairRows(al, A, B)).filter(keep));
+    if (ag) { bits.push(['Overall match', ag.match + '%']); const c = corrPct(ag); if (c != null) bits.push(['Score correlation', (c < 0 ? '−' + -c : c) + '%']); }
+  } else if (P.length > 2) {
+    const gm = groupMatch(pairsOf(P, (a, c) => als.flatMap(al => pairRows(al, a, c)).filter(keep)));
+    if (gm != null) bits.push(['Group match', gm + '%']);
+  }
+  return bits.length ? `<div class="band-stats">${bits.map(([l, v]) => `<div><span class="lab">${l}</span><b>${v}</b></div>`).join('')}</div>` : '';
+}
 function bandRows(b, pid) {
   return statAlbums(b).map(effAlbum).flatMap(al => al.tracks.map((t, i) => ({ al, t, pos: i + 1, n: al.tracks.length, rel: al.tracks.length > 1 ? i / (al.tracks.length - 1) : 0, v: sc(al, pid, t.id), st: scStars(al, pid, t.id) })).filter(r => r.v != null)).filter(notRepeat(b));
 }
@@ -1905,7 +1927,7 @@ function renderBand(b) {
       <button class="btn sm" data-act="addAlbum">+ Add album</button><button class="btn sm" data-act="shareBand">Share band</button><button class="btn sm" data-act="exportStatic" title="Download a static page (e.g. to embed in Notion)">Export page</button><button class="btn sm adv" data-act="editBand">Edit band</button></div>
   </div>
   ${tab === 'overview' || tab === 'stats' || tab === 'tracks' ? dropBar() : ''}${tab !== 'best' ? albumBar(b) : ''}
-  ${tab === 'discord' ? `<div id="tabBody"></div>` : `<div id="snapArea" class="snap-area"><div class="eyebrow">Discography</div><h1 style="margin-bottom:18px">${esc(b.name)}</h1><div id="tabBody"></div>${snapFooter()}</div>`}`;
+  ${tab === 'discord' ? `<div id="tabBody"></div>` : `<div id="snapArea" class="snap-area"><div class="band-top"><div><div class="eyebrow">Discography</div><h1>${esc(b.name)}</h1></div>${tab === 'overview' || tab === 'tracks' ? bandHeadStats(b) : ''}</div><div id="tabBody"></div>${snapFooter()}</div>`}`;
   const body = $('#tabBody');
   if (tab === 'overview') body.innerHTML = bandOverview(b);
   else if (tab === 'tracks') body.innerHTML = bandTrackRanks(b);

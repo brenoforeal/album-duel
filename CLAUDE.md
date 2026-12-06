@@ -46,7 +46,8 @@ front-end dev. Keep explanations plain, avoid wasting tokens, test changes in th
   Repeated songs (`repeatIds()`, title via `songKey()`) on EPs/comps count once in band-wide track pools (album copy
   wins, then EP, then earlier year); per-release averages keep all their songs. Static exports freeze the current switch.
 - Band **Albums** tab: cards are fixed 150px in `.agroup`s (one per release type) that sit side by side in `.agroups`.
-  Ranking cards (`.rkgrid`): Combined (average of everyone's album score) first when 2+ people, then one per person.
+  Beside the band name (Albums + Track rankings): `bandHeadStats()` = Overall avg, Overall match + Score correlation (duo)
+  or Group match (3+), counted like band Stats. Ranking cards (`.rkgrid`): Combined (average of everyone's album score) first when 2+ people, then one per person.
 - Band **Track rankings** tab (`bandTab: 'tracks'`, `bandTrackRanks()`): one `trackRankCard()` per counted release (songs
   ranked by average, compact table, album scores in its header, Drop worst applies, dropped scores faded), packed with `cols2b(items, true)` → `data-bal="best"`: `balanceCols` tries every
   left/right split (first card stays top-left) for the most even columns. Tables use fixed column widths so cards line up;
