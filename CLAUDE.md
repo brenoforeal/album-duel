@@ -45,6 +45,13 @@ front-end dev. Keep explanations plain, avoid wasting tokens, test changes in th
   `scopeOut()` folds it into `albumHidden()`, so stats, post text and exports follow. A band with no plain albums counts all.
   Repeated songs (`repeatIds()`, title via `songKey()`) on EPs/comps count once in band-wide track pools (album copy
   wins, then EP, then earlier year); per-release averages keep all their songs. Static exports freeze the current switch.
+- Band **Albums** tab: cards are fixed 150px in `.agroup`s (one per release type) that sit side by side in `.agroups`.
+  Ranking cards (`.rkgrid`): Combined (average of everyone's album score) first when 2+ people, then one per person.
+- Band **Track rankings** tab (`bandTab: 'tracks'`, `bandTrackRanks()`): one `trackRankCard()` per counted release (songs
+  ranked by average, compact table, album scores in its header, Drop worst applies, dropped scores faded), packed with `cols2b(items, true)` → `data-bal="best"`: `balanceCols` tries every
+  left/right split (first card stays top-left) for the most even columns. Tables use fixed column widths so cards line up;
+  `.trk-wrap` caps the width at 920px. 5+ releases: "Copy part 1 / part 2 / Save both" (`snapPart`) sets `SNAP_PART`, and
+  `captureEl`'s onclone keeps only cards with that `data-part` (cut at half the rough height) and adds "1/2" to the title.
 - Album tabs: **Ratings** = score inputs only. **Rankings** starts with `summaryBlock()` (#sumSnap: read-only score
   table + Most/Least divisive + At a glance, built from `effAlbum` so Drop worst applies), with its own Copy image /
   Save PNG (`capture(id)`, `.part-only` header shows only in that image). Per-person rank lists hide behind a toggle

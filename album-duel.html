@@ -375,11 +375,37 @@ table.mx{border-collapse:separate;border-spacing:4px;width:100%}
 
 /* band view */
 .agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+/* Albums tab: fixed-width cards; each release type is a group, and groups sit side by side when they fit */
+.agroups{display:flex;flex-wrap:wrap;gap:14px 26px;align-items:flex-start}
+.agroup{max-width:100%}
+.agroup h3{margin:0 0 8px}
+.agroup .agrid{display:flex;flex-wrap:wrap;gap:10px}
+.agroup .acard{width:150px;padding:8px;border-radius:14px}
+.agroup .acard .nm{margin-top:6px;font-size:14px}
+.agroup .acard .small{font-size:12px}
+@media (max-width:600px){.agroup{flex-basis:100%}.agroup .acard{width:calc(50% - 5px)}}
 .acard{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px;cursor:pointer;text-align:left}
 .acard:hover{border-color:#3a3a3a}
 .acard .cover{width:100%!important;height:auto!important;aspect-ratio:1}
 .acard .nm{font-weight:700;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .acard .sc{display:flex;flex-wrap:wrap;column-gap:10px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:3px}
+.trk-card{padding:10px 12px;overflow-x:auto}
+.trk-wrap{max-width:920px}
+.trk-head{display:flex;align-items:center;gap:9px;margin-bottom:4px}
+.trk-head .cover{border-radius:4px;flex:none}
+.trk-head > div{display:flex;flex-direction:column;line-height:1.2;min-width:0}
+.trk-head b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trk-head .small{font-size:11px}
+.trk-head .trk-sc{margin-left:auto;display:flex;gap:8px;align-items:baseline;font-weight:700;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.trk-head .trk-sc .muted{font-weight:400;font-size:12px}
+.rkgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin:18px 0 16px;align-items:start}
+table.trk{table-layout:fixed}
+.trk th.pc{width:50px}.trk th.av{width:42px}.trk th.gp{width:46px}
+.trk th{font-size:11px;padding:3px 3px}
+.trk td{padding:2px 3px;font-size:12.5px}
+.trk .rk{width:24px;font-size:11.5px}
+.trk .l{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trk .pill{min-width:32px;padding:2px 5px;font-size:12px}
 
 /* modal */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px;overflow:auto}
@@ -906,10 +932,10 @@ function withoutEach(avgs) { // avgs [{p, a}] -> the average with everyone, and 
 // two independent columns of cards, so a tall card never leaves a hole next to a short one; one column on narrow screens
 const cols2 = (left, right) => `<div class="cols2"><div>${left.join('')}</div><div>${right.join('')}</div></div>`;
 // items [[html, rough height]]: each card goes to whichever column is shorter so far
-function cols2b(items) {
+function cols2b(items, best) {
   const col = [[], []], h = [0, 0];
   items.filter(x => x[0]).forEach(([html, ht], n) => { const i = h[0] <= h[1] ? 0 : 1; col[i].push(`<div data-i="${n}">${html}</div>`); h[i] += ht + 16; });
-  return cols2(col[0], col[1]).replace('class="cols2"', 'class="cols2" data-bal');
+  return cols2(col[0], col[1]).replace('class="cols2"', `class="cols2" data-bal${best ? '="best"' : ''}`);
 }
 function groupExtrasHTML(rows, P, avgs, { alOf, whole = false } = {}) {
   if (!rows.length || P.length < 3) return '';
@@ -1326,6 +1352,14 @@ function balanceCols(doc = document) {
   doc.querySelectorAll('.cols2[data-bal]').forEach(g => {
     const [c0, c1] = g.children, cards = [...g.querySelectorAll(':scope > div > *')].sort((x, y) => x.dataset.i - y.dataset.i);
     const one = c1.getBoundingClientRect().left === c0.getBoundingClientRect().left;
+    // data-bal="best" (Track rankings): try every left/right split (order kept inside each column) and keep the one
+    // with the shortest taller column, so the two columns end as close together as possible
+    if (!one && g.dataset.bal === 'best' && cards.length > 1 && cards.length <= 16) {
+      const hs = cards.map(el => el.offsetHeight + 16); let bestM = 0, bestH = Infinity;
+      // even masks only: the first card stays top-left
+      for (let m = 0; m < 1 << cards.length; m += 2) { let a = 0, b = 0; hs.forEach((x, k) => m >> k & 1 ? b += x : a += x); const t = Math.max(a, b) + (a < b ? .5 : 0); if (t < bestH) { bestH = t; bestM = m; } }
+      cards.forEach((el, k) => (bestM >> k & 1 ? c1 : c0).appendChild(el)); return;
+    }
     const h = [0, 0]; cards.forEach(el => { const i = one || h[0] <= h[1] ? 0 : 1; (i ? c1 : c0).appendChild(el); h[i] += el.offsetHeight + 16; });
   });
 }
@@ -1861,7 +1895,7 @@ function bandRows(b, pid) {
   return statAlbums(b).map(effAlbum).flatMap(al => al.tracks.map((t, i) => ({ al, t, pos: i + 1, n: al.tracks.length, rel: al.tracks.length > 1 ? i / (al.tracks.length - 1) : 0, v: sc(al, pid, t.id), st: scStars(al, pid, t.id) })).filter(r => r.v != null)).filter(notRepeat(b));
 }
 function renderBand(b) {
-  const tabs = [['overview', 'Albums'], ['stats', 'Stats'], ['best', 'Best of'], ['discord', 'Post text']];
+  const tabs = [['overview', 'Albums'], ['tracks', 'Track rankings'], ['stats', 'Stats'], ['best', 'Best of'], ['discord', 'Post text']];
   if (!tabs.some(t => t[0] === S.cur.bandTab)) S.cur.bandTab = 'overview';
   const tab = S.cur.bandTab;
   $('#main').innerHTML = `
@@ -1870,10 +1904,11 @@ function renderBand(b) {
     <div class="tools">${tab !== 'discord' ? `<button class="btn sm" data-act="snapCopy">Copy image</button><button class="btn sm" data-act="snapSave">Save PNG</button>` : ''}
       <button class="btn sm" data-act="addAlbum">+ Add album</button><button class="btn sm" data-act="shareBand">Share band</button><button class="btn sm" data-act="exportStatic" title="Download a static page (e.g. to embed in Notion)">Export page</button><button class="btn sm adv" data-act="editBand">Edit band</button></div>
   </div>
-  ${tab === 'overview' || tab === 'stats' ? dropBar() : ''}${tab !== 'best' ? albumBar(b) : ''}
+  ${tab === 'overview' || tab === 'stats' || tab === 'tracks' ? dropBar() : ''}${tab !== 'best' ? albumBar(b) : ''}
   ${tab === 'discord' ? `<div id="tabBody"></div>` : `<div id="snapArea" class="snap-area"><div class="eyebrow">Discography</div><h1 style="margin-bottom:18px">${esc(b.name)}</h1><div id="tabBody"></div>${snapFooter()}</div>`}`;
   const body = $('#tabBody');
   if (tab === 'overview') body.innerHTML = bandOverview(b);
+  else if (tab === 'tracks') body.innerHTML = bandTrackRanks(b);
   else if (tab === 'stats') body.innerHTML = dropNote() + bandStats(b);
   else if (tab === 'best') body.innerHTML = `<h3>Best of the whole discography</h3>${bestGrid(b, b.albums.flatMap(a => a.tracks.map(t => t.title)))}`;
   else { body.innerHTML = discordTab(); refreshDiscord(); }
@@ -2044,24 +2079,65 @@ function bandOverview(b) {
     return `<${tag} class="acard${manualOff(al) ? ' off' : ''}" ${attrs}>${coverHTML(al, 160)}<div class="nm">${esc(al.title)}</div><div class="muted small">${[al.year, relTag(al), al.tracks.length + ' tracks'].filter(Boolean).join(' · ')}</div>
       <div class="sc">${P.map(p => `<span style="color:${p.color}">${fmt2(overall(al, p.id))}</span>`).join('')}</div>${(() => { const v = P.map(p => overall(al, p.id)).filter(x => x != null), bits = []; if (P.length > 1 && v.length > 1) bits.push(`avg <b style="color:${PAL.both}">${fmt2(avg(v))}</b>`); if (ag) bits.push(`${ag.match}% match`); return bits.length ? `<div class="small muted">${bits.join(' · ')}</div>` : ''; })()}</${tag}>`;
   };
-  // per-person ranking cards for a set of releases
-  const rankings = (list, label, tags) => `<div class="cgrid" style="margin-top:18px">${P.map(p => {
-    const ranked = list.map(al => ({ al, v: overall(al, p.id) })).filter(x => x.v != null).sort((x, y) => y.v - x.v);
-    return `<div class="card"><h3 style="color:${p.color}">${esc(p.name)}'s ${label} ranking</h3><ul class="dlist">${ranked.map((x, i) => `<li><span>#${i + 1} ${esc(x.al.title)}${tags && relTag(x.al) ? ` <span class="muted small">${relTag(x.al)}</span>` : ''}</span><b>${fmt2(x.v)}</b></li>`).join('') || '<li class="muted">No scores yet</li>'}</ul></div>`;
-  }).join('')}</div>`;
+  // ranking cards for a set of releases: combined (everyone's average) first when 2+ people, then one per person
+  const rankList = (ranked, tags) => `<ul class="dlist">${ranked.map((x, i) => `<li><span>#${i + 1} ${esc(x.al.title)}${tags && relTag(x.al) ? ` <span class="muted small">${relTag(x.al)}</span>` : ''}</span><b>${fmt2(x.v)}</b></li>`).join('') || '<li class="muted">No scores yet</li>'}</ul>`;
+  const rankings = (list, label, tags) => {
+    const both = P.length > 1 ? list.map(al => ({ al, v: avg(P.map(p => overall(al, p.id)).filter(x => x != null)) })).filter(x => x.v != null).sort((x, y) => y.v - x.v) : null;
+    return `<div class="rkgrid">${both ? `<div class="card"><h3 style="color:${PAL.both}">Combined ${label} ranking</h3>${rankList(both, tags)}</div>` : ''}${P.map(p => {
+      const ranked = list.map(al => ({ al, v: overall(al, p.id) })).filter(x => x.v != null).sort((x, y) => y.v - x.v);
+      return `<div class="card"><h3 style="color:${p.color}">${esc(p.name)}'s ${label} ranking</h3>${rankList(ranked, tags)}</div>`;
+    }).join('')}</div>`;
+  };
   const counted = als.filter(al => !albumHidden(b, al));
-  if (!hasExtras(b)) return `<div class="agrid">${als.map(card).join('')}</div>` + rankings(counted, 'album');
-  // with EPs / compilations: one section per type; "Albums only" ranks each type on its own, "Everything" ranks all together
-  const all = (b.relScope || 'albums') === 'all' || !b.albums.some(a => relType(a) === 'album');
+  const extras = hasExtras(b), all = !extras || (b.relScope || 'albums') === 'all' || !b.albums.some(a => relType(a) === 'album');
+  const grid = list => `<div class="agrid">${list.map(card).join('')}</div>`;
+  if (!extras) return `<div class="agroups"><div class="agroup">${grid(als)}</div></div>` + rankings(counted, 'album');
+  // with EPs / compilations: one section per type (sitting side by side when they fit); "Albums only" ranks each type on its own, "Everything" ranks all together
   let h = '', extraRanks = '';
   REL_TYPES.forEach(([k, , many]) => {
     const list = als.filter(al => relType(al) === k); if (!list.length) return;
     const out = list.some(al => scopeOut(b, al));
-    h += `<h3 style="margin:${h ? '22px' : '0'} 0 10px">${many}${out ? ' <span class="muted small" style="font-weight:400">· not counted in discography numbers</span>' : ''}</h3><div class="agrid">${list.map(card).join('')}</div>`;
+    h += `<div class="agroup"><h3>${many}${out ? ' <span class="muted small" style="font-weight:400">· not counted</span>' : ''}</h3>${grid(list)}</div>`;
     const ranked = list.filter(al => !manualOff(al));
     if (!all && k !== 'album' && ranked.length > 1) extraRanks += rankings(ranked, many === 'EPs' ? 'EP' : 'compilation');
   });
-  return h + rankings(counted, all ? 'overall' : 'album', all) + extraRanks;
+  return `<div class="agroups">${h}</div>` + rankings(counted, all ? 'overall' : 'album', all) + extraRanks;
+}
+// Band "Track rankings" tab: every counted release's songs ranked, packed into two columns (one on phones)
+function bandTrackRanks(b) {
+  const P = pairPeople(), [A, B] = pair(), als = sortedAlbums(b).filter(al => !albumHidden(b, al)).map(effAlbum);
+  if (!als.length) return noData('Add albums to see track rankings.');
+  const items = als.map(al => trackRankCard(b, al, P, A, B));
+  // many releases: offer the image in two parts (first releases / the rest), cut where the rough heights are closest to half
+  let bar = '';
+  if (items.length >= 5) {
+    const tot = items.reduce((t, x) => t + x[1], 0); let run = 0, cut = 1, best = Infinity;
+    items.forEach((x, k) => { run += x[1]; if (k < items.length - 1 && Math.abs(run - tot / 2) < best) { best = Math.abs(run - tot / 2); cut = k + 1; } });
+    items.forEach((x, k) => { x[0] = x[0].replace('class="card trk-card"', `class="card trk-card" data-part="${k < cut ? 1 : 2}"`); });
+    bar = `<div class="row wrap no-snap" style="margin-bottom:12px;gap:8px"><span class="small muted">Too long for one image? Split it in two:</span>
+      <button class="btn sm" data-act="snapPart" data-part="1">Copy part 1</button><button class="btn sm" data-act="snapPart" data-part="2">Copy part 2</button><button class="btn sm" data-act="snapPart" data-part="both">Save both PNGs</button></div>`;
+  }
+  // capped width: on a wide screen the cards would stretch and leave a big gap between song names and scores
+  return bar + `<div class="trk-wrap">${cols2b(items, true)}</div>`;
+}
+// Band "Track rankings" tab: one small card per album, its songs ranked by average (Drop worst applies:
+// al is the effAlbum copy for ranking, dropped scores still show, faded). Returns [html, rough height] for cols2b.
+function trackRankCard(b, al, P, A, B) {
+  const raw = b.albums.find(x => x.id === al.id) || al, G = P.length > 2, extra = P.length > 1;
+  const rows = al.tracks.map((t, i) => {
+    const vals = P.map(p => sc(raw, p.id, t.id)), use = P.map(p => sc(al, p.id, t.id)), have = use.filter(v => v != null);
+    const sts = P.map(p => scStars(raw, p.id, t.id));
+    return { t, i, vals, use, sts, sk: P.map(p => skipped(raw, p.id, t.id)), st: avg(sts.filter((s, j) => use[j] != null)) || 0, a: have.length ? avg(have) : null, rng: have.length > 1 ? Math.max(...have) - Math.min(...have) : null };
+  }).filter(r => r.a != null).sort((x, y) => y.a - x.a || y.st - x.st || x.i - y.i);
+  rows.forEach(r => { r.rank = rows.findIndex(x => Math.abs(x.a - r.a) < 1e-9 && x.st === r.st) + 1; }); // equal averages share a place
+  const ov = P.map(p => overall(al, p.id)), ovHave = ov.filter(v => v != null);
+  const head = `<div class="trk-head">${coverHTML(al, 34)}<div><b>${esc(al.title)}</b><span class="muted small">${[al.year, relTag(al), al.tracks.length + ' tracks'].filter(Boolean).join(' · ')}</span></div>
+    <span class="trk-sc">${P.map((p, j) => `<span style="color:${p.color}">${fmt2(ov[j])}</span>`).join('')}${extra && ovHave.length > 1 ? `<span class="muted">avg <b style="color:${PAL.both}">${fmt2(avg(ovHave))}</b></span>` : ''}</span></div>`;
+  const body = rows.length ? `<table class="sumtab trk" style="min-width:${190 + 54 * P.length}px"><thead><tr><th class="rk">#</th><th class="l">Track</th>${P.map(p => `<th class="pc" style="color:${p.color}" title="${esc(p.name)}">${pn(p, 8)}</th>`).join('')}${extra ? `<th class="av">Avg</th><th class="gp">${G ? 'Spread' : 'Gap'}</th>` : ''}</tr></thead><tbody>
+    ${rows.map(r => { const gap = B && !G && r.use[0] != null && r.use[1] != null ? r.use[1] - r.use[0] : null;
+      return `<tr><td class="rk">${r.rank}</td><td class="l" title="${esc(tname(r.t))}">${esc(tname(r.t))}</td>${r.vals.map((v, j) => `<td class="${v != null && r.use[j] == null ? 'drop' : ''}">${r.sk[j] ? '<span class="pill skip">x</span>' : ratePill(v, fmtNum, r.sts[j])}</td>`).join('')}
+      ${extra ? `<td class="avg">${fmt2(r.a)}</td><td class="gap" style="color:${G ? (r.rng >= 1.5 ? 'var(--warn)' : 'var(--text)') : gap ? (gap > 0 ? B.color : A.color) : 'var(--muted)'}">${G ? (r.rng == null ? '' : r.rng === 0 ? '=' : fmtNum(r.rng)) : gap == null ? '' : gap === 0 ? '=' : (gap > 0 ? '+' : '−') + fmtNum(Math.abs(gap))}</td>` : ''}</tr>`; }).join('')}</tbody></table>` : '<p class="muted small" style="margin:4px 0">No scores yet</p>';
+  return [`<div class="card trk-card">${head}${body}</div>`, 56 + 25 * Math.max(1, rows.length)];
 }
 // ---------- cards shared by a band's Stats tab and All artists ----------
 // rows[j] = P[j]'s rated songs ({al, t, pos, v, rel, n}), each song once
@@ -2515,6 +2591,11 @@ async function captureEl(id) {
     const e = d.getElementById(id); if (!e) return;
     // html2canvas draws the hidden insides of closed <details> (tie lists, track-number songs) on top of everything: drop them from the copy
     d.querySelectorAll('details:not([open])').forEach(x => [...x.childNodes].forEach(c => c.nodeName !== 'SUMMARY' && c.remove()));
+    // Track rankings in two parts: keep only this part's cards and mark the title "1/2" / "2/2"
+    if (SNAP_PART) {
+      d.querySelectorAll('.trk-card[data-part]').forEach(c => { if (c.dataset.part !== String(SNAP_PART)) c.parentElement.remove(); });
+      const h = e.querySelector('h1'); if (h) h.insertAdjacentHTML('beforeend', ` <span style="font-size:.55em;font-weight:600;color:var(--muted)">${SNAP_PART}/2</span>`);
+    }
     balanceCols(d); // the copy is 1400px wide: two columns again even when taken on a phone
     // Text is laid out in this hidden copy, then drawn with the main page's fonts. If Inter hasn't loaded here yet
     // (common on phones) the widths disagree and words come out spread apart, so wait for it, or use system fonts in both.
@@ -2547,7 +2628,12 @@ async function captureEl(id) {
   catch (e) { toast('Could not capture the image: ' + e.message); return null; }
   finally { document.body.classList.remove('snapping', 'snapping-part'); }
 }
-function snapName() { if (S.cur.page === 'artists') return 'all-artists'; const al = album(), b = band(); return ((al ? (al.nick || al.title) : b?.name || 'album-duel') + '-' + (S.cur.tab || '')).replace(/[^\w&-]+/g, '-').toLowerCase(); }
+function snapName() { if (S.cur.page === 'artists') return 'all-artists'; const al = album(), b = band(); return ((al ? (al.nick || al.title) : b?.name || 'album-duel') + '-' + (al ? S.cur.tab || '' : S.cur.bandTab || '') + (SNAP_PART ? '-part' + SNAP_PART : '')).replace(/[^\w&-]+/g, '-').toLowerCase(); }
+let SNAP_PART = 0; // 1 or 2 while copying one half of the band Track rankings image
+async function snapPart(el) {
+  const parts = el.dataset.part === 'both' ? [1, 2] : [+el.dataset.part];
+  for (const n of parts) { SNAP_PART = n; try { await (parts.length > 1 ? snapSave() : snapCopy()); } finally { SNAP_PART = 0; } }
+}
 const snapId = el => el?.dataset?.snap || 'snapArea';
 async function snapSave(el) { const c = await capture(snapId(el)); if (!c) return; const a = document.createElement('a'); a.download = snapName() + '.png'; a.href = c.toDataURL('image/png'); a.click(); }
 async function snapCopy(el) {
@@ -2788,7 +2874,7 @@ const ACT = {
     al.ties[pid] = [...set]; save(); renderMain();
   },
   rankReset: el => { const al = album(); delete al.ranks[el.dataset.pid]; if (al.ties) delete al.ties[el.dataset.pid]; save(); renderMain(); },
-  snapSave, snapCopy,
+  snapSave, snapCopy, snapPart,
   mxMode: el => { S.ui.mxMode = el.dataset.m; save(); rerender(); },
   hlPerson: el => { const s = new Set(S.ui.hl || []), id = el.dataset.id; if (s.has(id)) s.delete(id); else s.add(id); S.ui.hl = [...s]; save(); rerender(); },
   distPerson: el => { const s = new Set(S.ui.distOff || []), id = el.dataset.id; if (s.has(id)) s.delete(id); else s.add(id); S.ui.distOff = [...s]; save(); rerender(); },
