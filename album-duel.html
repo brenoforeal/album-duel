@@ -397,6 +397,7 @@ table.mx{border-collapse:separate;border-spacing:4px;width:100%}
 .band-stats .lab{font-size:11px;color:var(--muted);white-space:nowrap}
 .band-stats b{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
 .trk-wrap{max-width:920px}
+.snapping .trk-wrap{max-width:none} /* the image is 960px anyway; big groups may need it wider */
 .trk-head{display:flex;align-items:center;gap:9px;margin-bottom:4px}
 .trk-head .cover{border-radius:4px;flex:none}
 .trk-head > div{display:flex;flex-direction:column;line-height:1.2;min-width:0}
@@ -2106,7 +2107,7 @@ function bandOverview(b) {
   // ranking cards for a set of releases: combined (everyone's average) first when 2+ people, then one per person
   const rankList = (ranked, tags) => `<ul class="dlist">${ranked.map((x, i) => `<li><span>#${i + 1} ${esc(x.al.title)}${tags && relTag(x.al) ? ` <span class="muted small">${relTag(x.al)}</span>` : ''}</span><b>${fmt2(x.v)}</b></li>`).join('') || '<li class="muted">No scores yet</li>'}</ul>`;
   const rankings = (list, label, tags) => {
-    const both = P.length > 1 ? list.map(al => ({ al, v: avg(P.map(p => overall(al, p.id)).filter(x => x != null)) })).filter(x => x.v != null).sort((x, y) => y.v - x.v) : null;
+    const both = P.length > 1 ? list.map(al => (v => ({ al, v: v.length > 1 ? avg(v) : null }))(P.map(p => overall(al, p.id)).filter(x => x != null))).filter(x => x.v != null).sort((x, y) => y.v - x.v) : null;
     return `<div class="rkgrid">${both ? `<div class="card"><h3 style="color:${PAL.both}">Combined ${label} ranking</h3>${rankList(both, tags)}</div>` : ''}${P.map(p => {
       const ranked = list.map(al => ({ al, v: overall(al, p.id) })).filter(x => x.v != null).sort((x, y) => y.v - x.v);
       return `<div class="card"><h3 style="color:${p.color}">${esc(p.name)}'s ${label} ranking</h3>${rankList(ranked, tags)}</div>`;
